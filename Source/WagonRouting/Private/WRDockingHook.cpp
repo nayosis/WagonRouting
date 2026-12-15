@@ -1,0 +1,273 @@
+#include "WRDockingHook.h"
+
+#include "WagonRoutingModule.h"
+#include "WRRuleSubsystem.h"
+
+#include "Buildables/FGBuildableRailroadStation.h"
+#include "Buildables/FGBuildableTrainPlatform.h"
+#include "Buildables/FGBuildableTrainPlatformCargo.h"
+#include "FGFreightWagon.h"
+#include "FGLocomotive.h"
+#include "FGRailroadVehicle.h"
+#include "FGTrain.h"
+#include "FGTrainPlatformConnection.h"
+#include "FGTrainStationIdentifier.h"
+#include "Patching/NativeHookManager.h"
+#include "TimerManager.h"
+
+void FWRDockingHook::Install()
+{
+	SUBSCRIBE_METHOD(AFGBuildableRailroadStation::DockVehiclesToPlatforms,
+		[](TCallScope<bool(*)(AFGBuildableRailroadStation*, AFGLocomotive*)>& Scope, AFGBuildableRailroadStation* Station, AFGLocomotive* Locomotive)
+		{
+			bool Result = false;
+			if (TryDockWithTable(Station, Locomotive, Result))
+			{
+				Scope.Override(Result);
+			}
+		});
+
+	SUBSCRIBE_METHOD(AFGBuildableRailroadStation::NotifyPlatformDockingComplete,
+		[](TCallScope<void(*)(AFGBuildableRailroadStation*, AFGBuildableTrainPlatform*)>& Scope, AFGBuildableRailroadStation* Station, AFGBuildableTrainPlatform* Platform)
+		{
+			if (HandlePlatformComplete(Station, Platform))
+			{
+				Scope.Cancel();
+			}
+		});
+
+	UE_LOG(LogWagonRouting, Log, TEXT("Hooks d'accostage installés"));
+}
+
+FString FWRDockingHook::GetTrainName(const AFGLocomotive* Locomotive)
+{
+	const AFGTrain* Train = Locomotive ? Locomotive->GetTrain() : nullptr;
+	return Train ? Train->GetTrainName().ToString() : FString();
+}
+
+FString FWRDockingHook::GetStationName(const AFGBuildableRailroadStation* Station)
+{
+	const AFGTrainStationIdentifier* Identifier = Station ? Station->GetStationIdentifier() : nullptr;
+	return Identifier ? Identifier->GetStationName().ToString() : FString();
+}
+
+void FWRDockingHook::CollectPlatforms(AFGBuildableRailroadStation* Station, TArray<AFGBuildableTrainPlatform*>& OutPlatforms)
+{
+	OutPlatforms.Reset();
+	TSet<AFGBuildableTrainPlatform*> Seen;
+	Seen.Add(Station);
+
+	UFGTrainPlatformConnection* Connection = Station->GetStationOutputConnection();
+	while (Connection)
+	{
+		UFGTrainPlatformConnection* Other = Connection->GetConnectedTo();
+		AFGBuildableTrainPlatform* Platform = Other ? Other->GetPlatformOwner() : nullptr;
+		// On s'arrête au bout de la rangée, ou sur une autre gare collée à celle-ci.
+		if (!Platform || Seen.Contains(Platform) || Platform->IsA<AFGBuildableRailroadStation>())
+		{
+			break;
+		}
+		Seen.Add(Platform);
+		OutPlatforms.Add(Platform);
+		Connection = Platform->GetConnectionInOppositeDirection(Other);
+	}
+}
+
+void FWRDockingHook::CollectVehicles(AFGLocomotive* Locomotive, const TArray<AFGBuildableTrainPlatform*>& Platforms, TArray<AFGRailroadVehicle*>& OutVehicles)
+{
+	OutVehicles.Reset();
+	OutVehicles.Add(Locomotive);
+
+	AFGRailroadVehicle* Front = Locomotive->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_FRONT);
+	AFGRailroadVehicle* Back = Locomotive->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_BACK);
+
+	// Le premier véhicule est celui qui est du côté des quais.
+	AFGRailroadVehicle* Next = Front ? Front : Back;
+	if (Front && Back && Platforms.Num() > 0)
+	{
+		const FVector FirstPlatform = Platforms[0]->GetActorLocation();
+		Next = FVector::DistSquared(Front->GetActorLocation(), FirstPlatform) <= FVector::DistSquared(Back->GetActorLocation(), FirstPlatform) ? Front : Back;
+	}
+
+	AFGRailroadVehicle* Previous = Locomotive;
+	AFGRailroadVehicle* Current = Next;
+	while (Current && !OutVehicles.Contains(Current))
+	{
+		OutVehicles.Add(Current);
+		AFGRailroadVehicle* A = Current->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_FRONT);
+		AFGRailroadVehicle* B = Current->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_BACK);
+		AFGRailroadVehicle* Following = (A != Previous) ? A : B;
+		Previous = Current;
+		Current = Following;
+	}
+}
+
+bool FWRDockingHook::TryDockWithTable(AFGBuildableRailroadStation* Station, AFGLocomotive* Locomotive, bool& OutResult)
+{
+	if (!Station || !Locomotive || !Station->HasAuthority())
+	{
+		return false;
+	}
+
+	AWRRuleSubsystem* Rules = AWRRuleSubsystem::Get(Station);
+	if (!Rules)
+	{
+		return false;
+	}
+	Rules->ActivePlans.Remove(Station);
+
+	const FString TrainName = GetTrainName(Locomotive);
+	const FString StationName = GetStationName(Station);
+	const FWRRoutingTable* Table = Rules->FindTable(TrainName, StationName);
+	if (!Table || Table->Rules.Num() == 0)
+	{
+		return false; // Pas de table : le jeu garde son comportement.
+	}
+
+	TArray<AFGBuildableTrainPlatform*> Platforms;
+	CollectPlatforms(Station, Platforms);
+	TArray<AFGRailroadVehicle*> Vehicles;
+	CollectVehicles(Locomotive, Platforms, Vehicles);
+
+	UE_LOG(LogWagonRouting, Log, TEXT("Accostage de '%s' à '%s' : %d quai(s), %d véhicule(s) côté quais"),
+		*TrainName, *StationName, Platforms.Num(), Vehicles.Num() - 1);
+
+	// Plan : pour chaque quai, la liste ordonnée des wagons à servir.
+	TArray<TArray<AFGRailroadVehicle*>> Queues;
+	Queues.SetNum(Platforms.Num());
+
+	int32 WagonNumber = 0;
+	for (int32 Segment = 1; Segment < Vehicles.Num(); ++Segment)
+	{
+		AFGFreightWagon* Wagon = Cast<AFGFreightWagon>(Vehicles[Segment]);
+		if (!Wagon)
+		{
+			continue; // Les locomotives ne sont pas numérotées.
+		}
+		++WagonNumber;
+
+		int32 Target = 0;
+		const bool bHasRule = Table->FindRule(WagonNumber, Target);
+		if (!bHasRule)
+		{
+			Target = Segment; // Auto : le quai qui est en face.
+		}
+
+		if (Target == 0)
+		{
+			UE_LOG(LogWagonRouting, Log, TEXT("  wagon %d : ignoré"), WagonNumber);
+			continue;
+		}
+		if (!Platforms.IsValidIndex(Target - 1))
+		{
+			if (bHasRule)
+			{
+				UE_LOG(LogWagonRouting, Warning, TEXT("  wagon %d : le quai %d n'existe pas dans cette gare"), WagonNumber, Target);
+			}
+			continue;
+		}
+		if (!Platforms[Target - 1]->IsA<AFGBuildableTrainPlatformCargo>())
+		{
+			if (bHasRule)
+			{
+				UE_LOG(LogWagonRouting, Warning, TEXT("  wagon %d : le quai %d n'est pas un quai de fret"), WagonNumber, Target);
+			}
+			continue;
+		}
+
+		Queues[Target - 1].Add(Wagon);
+		UE_LOG(LogWagonRouting, Log, TEXT("  wagon %d (segment %d) -> quai %d%s"), WagonNumber, Segment, Target, bHasRule ? TEXT("") : TEXT(" (auto)"));
+	}
+
+	// La gare ne libère le train que quand tous les quais de cette liste ont fini :
+	// on n'y met que les quais qui ont au moins un wagon.
+	Station->mDockedPlatformList.Reset();
+	FWRDockingPlan& Plan = Rules->ActivePlans.Add(Station);
+	Plan.Locomotive = Locomotive;
+	for (int32 Index = 0; Index < Platforms.Num(); ++Index)
+	{
+		if (Queues[Index].Num() == 0)
+		{
+			continue;
+		}
+		Station->mDockedPlatformList.Add(Platforms[Index]);
+		TArray<TWeakObjectPtr<AFGRailroadVehicle>>& Pending = Plan.Pending.Add(Platforms[Index]);
+		for (int32 Q = 1; Q < Queues[Index].Num(); ++Q)
+		{
+			Pending.Add(Queues[Index][Q]);
+		}
+	}
+
+	if (Station->mDockedPlatformList.Num() == 0)
+	{
+		UE_LOG(LogWagonRouting, Log, TEXT("  aucun wagon à servir"));
+		Rules->ActivePlans.Remove(Station);
+		OutResult = false;
+		return true;
+	}
+
+	// Liste complète avant de prévenir les quais : un quai sans rien à transférer peut finir tout de suite.
+	const TArray<TObjectPtr<AFGBuildableTrainPlatform>> Docked = Station->mDockedPlatformList;
+	for (AFGBuildableTrainPlatform* Platform : Docked)
+	{
+		const int32 Index = Platforms.IndexOfByKey(Platform);
+		Platform->NotifyTrainDocked(Queues[Index][0], Station);
+	}
+
+	OutResult = true;
+	return true;
+}
+
+bool FWRDockingHook::HandlePlatformComplete(AFGBuildableRailroadStation* Station, AFGBuildableTrainPlatform* Platform)
+{
+	AWRRuleSubsystem* Rules = Station ? AWRRuleSubsystem::Get(Station) : nullptr;
+	FWRDockingPlan* Plan = Rules ? Rules->ActivePlans.Find(Station) : nullptr;
+	if (!Plan)
+	{
+		return false;
+	}
+
+	AFGLocomotive* Locomotive = Plan->Locomotive.Get();
+	AFGTrain* Train = Locomotive ? Locomotive->GetTrain() : nullptr;
+	if (!Train || Train->IsDockingCancelRequested())
+	{
+		// Annulation par le joueur : on laisse la gare terminer normalement.
+		Rules->ActivePlans.Remove(Station);
+		return false;
+	}
+
+	TArray<TWeakObjectPtr<AFGRailroadVehicle>>* Pending = Plan->Pending.Find(Platform);
+	AFGRailroadVehicle* Next = nullptr;
+	while (Pending && Pending->Num() > 0 && !Next)
+	{
+		Next = (*Pending)[0].Get();
+		Pending->RemoveAt(0);
+	}
+	if (!Next)
+	{
+		return false;
+	}
+
+	UE_LOG(LogWagonRouting, Log, TEXT("Quai %s : wagon suivant %s"), *GetNameSafe(Platform), *GetNameSafe(Next));
+
+	// On ré-accoste au tick suivant, hors de la pile d'appel du quai qui vient de finir.
+	TWeakObjectPtr<AFGBuildableRailroadStation> WeakStation = Station;
+	TWeakObjectPtr<AFGBuildableTrainPlatform> WeakPlatform = Platform;
+	TWeakObjectPtr<AFGRailroadVehicle> WeakNext = Next;
+	Station->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateLambda([WeakStation, WeakPlatform, WeakNext]()
+	{
+		AFGBuildableRailroadStation* S = WeakStation.Get();
+		AFGBuildableTrainPlatform* P = WeakPlatform.Get();
+		AFGRailroadVehicle* V = WeakNext.Get();
+		if (S && P && V)
+		{
+			P->NotifyTrainDocked(V, S);
+		}
+		else if (S && P)
+		{
+			// Le wagon a disparu : on rend la main à la gare pour ne pas bloquer le train.
+			S->NotifyPlatformDockingComplete(P);
+		}
+	}));
+	return true;
+}
