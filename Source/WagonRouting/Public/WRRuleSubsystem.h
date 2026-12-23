@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FGSaveInterface.h"
 #include "Subsystem/ModSubsystem.h"
 #include "WRTypes.h"
 #include "WRRuleSubsystem.generated.h"
@@ -21,15 +22,25 @@ struct FWRDockingPlan
 
 /**
  * Stocke les tables de routage (train, gare) et l'état des accostages en cours.
- * Prototype : uniquement côté serveur, pas encore sauvegardé ni répliqué.
+ * Uniquement côté serveur, non répliqué. Les tables sont enregistrées avec la partie ; les accostages en cours ne le sont pas.
  */
 UCLASS()
-class WAGONROUTING_API AWRRuleSubsystem : public AModSubsystem
+class WAGONROUTING_API AWRRuleSubsystem : public AModSubsystem, public IFGSaveInterface
 {
 	GENERATED_BODY()
 
 public:
 	AWRRuleSubsystem();
+
+	// Begin IFGSaveInterface
+	virtual void PreSaveGame_Implementation(int32 saveVersion, int32 gameVersion) override;
+	virtual void PostSaveGame_Implementation(int32 saveVersion, int32 gameVersion) override {}
+	virtual void PreLoadGame_Implementation(int32 saveVersion, int32 gameVersion) override {}
+	virtual void PostLoadGame_Implementation(int32 saveVersion, int32 gameVersion) override;
+	virtual void GatherDependencies_Implementation(TArray<UObject*>& out_dependentObjects) override {}
+	virtual bool NeedTransform_Implementation() override { return false; }
+	virtual bool ShouldSave_Implementation() const override { return true; }
+	// End IFGSaveInterface
 
 	static AWRRuleSubsystem* Get(const UObject* WorldContext);
 
@@ -42,6 +53,6 @@ public:
 	TMap<TWeakObjectPtr<AFGBuildableRailroadStation>, FWRDockingPlan> ActivePlans;
 
 private:
-	UPROPERTY()
+	UPROPERTY(SaveGame)
 	TArray<FWRRoutingTable> Tables;
 };
