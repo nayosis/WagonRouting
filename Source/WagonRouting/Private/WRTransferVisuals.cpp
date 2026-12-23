@@ -127,6 +127,7 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 	for (FWRBay& Bay : Bays)
 	{
 		Bay.bPlug = false;
+		Bay.bPlugOther = false;
 	}
 
 	// 1. Chaque quai qui transfère réclame le tuyau du quai en face de son wagon, qui n'est pas forcément lui.
@@ -166,7 +167,13 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 			continue;
 		}
 		FWRBay* Facing = FindBayFacing(Vehicle);
-		AWRHose* Hose = Facing ? Facing->Hose.Get() : nullptr;
+		// La forme suit ce qui est transféré, pas le quai devant lequel le wagon s'est arrêté.
+		const bool bOther = Facing && Facing->Hose.IsValid() && Facing->bFluid != Bay.bFluid;
+		if (bOther && !Facing->OtherHose.IsValid())
+		{
+			Facing->OtherHose = SpawnHose(*Facing, Bay.bFluid);
+		}
+		AWRHose* Hose = !Facing ? nullptr : bOther ? Facing->OtherHose.Get() : Facing->Hose.Get();
 		if (!Hose)
 		{
 			continue; // Wagon sans quai de fret en face : le transfert se fait sans tuyau.
@@ -180,7 +187,7 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 			}
 			Hose->SetTarget(Roof);
 		}
-		Facing->bPlug = true;
+		(bOther ? Facing->bPlugOther : Facing->bPlug) = true;
 		Facing->bToWagon = Status == ETrainPlatformDockingStatus::ETPDS_Loading;
 		Facing->Plugged = Vehicle;
 	}
@@ -189,7 +196,9 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 	for (FWRBay& Bay : Bays)
 	{
 		AWRHose* Hose = Bay.Hose.Get();
-		if (!Hose || (!Bay.bPlug && Hose->IsAtRest()) || !IsNearCamera(Bay.Center))
+		AWRHose* Other = Bay.OtherHose.Get();
+		const bool bIdle = !Bay.bPlug && !Bay.bPlugOther && Hose && Hose->IsAtRest() && (!Other || (Other->IsAtRest() && Other->IsHidden()));
+		if (!Hose || bIdle || !IsNearCamera(Bay.Center))
 		{
 			continue;
 		}
@@ -197,6 +206,13 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 		double Along = 0.0;
 		const bool bLeaving = !Plugged || !IsFacing(Bay, Plugged->GetActorLocation(), Along) || Plugged->GetVelocity().SizeSquared() > FMath::Square(20.0);
 		Hose->Advance(DeltaTime, Bay.bPlug, Bay.bToWagon, bLeaving);
+		if (Other)
+		{
+			Other->Advance(DeltaTime, Bay.bPlugOther, Bay.bToWagon, bLeaving);
+			const bool bOtherInUse = !Other->IsAtRest();
+			Other->SetActorHiddenInGame(!bOtherInUse);
+			Hose->SetActorHiddenInGame(bOtherInUse);
+		}
 	}
 }
 
@@ -222,9 +238,12 @@ void UWRTransferVisuals::ScanBays()
 			Known.Add(Platform);
 			continue;
 		}
-		if (AWRHose* Hose = Bays[Index].Hose.Get())
+		for (const TWeakObjectPtr<AWRHose>& Hose : { Bays[Index].Hose, Bays[Index].OtherHose })
 		{
-			Hose->Destroy();
+			if (Hose.IsValid())
+			{
+				Hose->Destroy();
+			}
 		}
 		Bays.RemoveAtSwap(Index);
 	}
@@ -251,6 +270,7 @@ void UWRTransferVisuals::ScanBays()
 		}
 		FWRBay& Bay = Bays.AddDefaulted_GetRef();
 		Bay.Platform = Platform;
+		Bay.bFluid = Platform->mFreightCargoType == EFreightCargoType::FCT_Liquid;
 		Bay.Center = (A + B) * 0.5;
 		Bay.Along = Along;
 	}
@@ -310,19 +330,51 @@ void UWRTransferVisuals::CreateHose(FWRBay& Bay) const
 		EdgeY = FallbackEdge;
 		TopZ = FallbackTop;
 	}
-	const FVector Anchor = Base.TransformPosition(FVector(0.0, EdgeY + 50.0, TopZ));
-	const FVector TowardsTrack = Base.TransformVectorNoScale(FVector(0.0, -1.0, 0.0));
+	Bay.Anchor = Base.TransformPosition(FVector(0.0, EdgeY + 50.0, TopZ));
+	Bay.TowardsTrack = Base.TransformVectorNoScale(FVector(0.0, -1.0, 0.0));
 
+	Bay.Hose = SpawnHose(Bay, Bay.bFluid);
+	UE_LOG(LogWagonRouting, Log, TEXT("%s sur %s : %s, bord à %.0f cm de la voie, dessus à %.0f cm. Profil (distance:hauteur) %s"),
+		Bay.bFluid ? TEXT("Tuyau posé") : TEXT("Gaine posée"), *GetNameSafe(Platform),
+		bFound ? TEXT("bac trouvé") : TEXT("bac introuvable, position estimée"), EdgeY, TopZ, *Profile);
+}
+
+AWRHose* UWRTransferVisuals::SpawnHose(const FWRBay& Bay, bool bFluid) const
+{
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AWRHose* Hose = World->SpawnActor<AWRHose>(Params))
+	AWRHose* Hose = GetWorld()->SpawnActor<AWRHose>(Params);
+	if (!Hose)
 	{
-		Hose->Setup(Anchor, TowardsTrack);
-		Bay.Hose = Hose;
-		UE_LOG(LogWagonRouting, Log, TEXT("Tuyau posé sur %s : %s, bord à %.0f cm de la voie, dessus à %.0f cm. Profil (distance:hauteur) %s"),
-			*GetNameSafe(Platform), bFound ? TEXT("bac trouvé") : TEXT("bac introuvable, position estimée"), EdgeY, TopZ, *Profile);
+		return nullptr;
 	}
+	if (bFluid)
+	{
+		Hose->SetupPipe(Bay.Anchor, Bay.TowardsTrack);
+	}
+	else
+	{
+		Hose->SetupDuct(Bay.Anchor, Bay.TowardsTrack, FindRoofSize());
+	}
+	return Hose;
+}
+
+FVector2D UWRTransferVisuals::FindRoofSize() const
+{
+	for (TActorIterator<AFGFreightWagon> It(GetWorld()); It; ++It)
+	{
+		if (const UStaticMesh* Mesh = It->mContainerMeshStandard.LoadSynchronous())
+		{
+			const FVector Size = Mesh->GetBoundingBox().GetSize();
+			UE_LOG(LogWagonRouting, Verbose, TEXT("Conteneur : %s"), *Size.ToString());
+			if (Size.GetMin() > 100.0 && Size.GetMax() < 1600.0)
+			{
+				return FVector2D(FMath::Max(Size.X, Size.Y), FMath::Min(Size.X, Size.Y));
+			}
+		}
+	}
+	return FVector2D(1250.0, 420.0);
 }
 
 void UWRTransferVisuals::KeepContainer(AFGFreightWagon* Wagon)

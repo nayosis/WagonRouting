@@ -19,7 +19,17 @@ struct FWRBay
 	FVector Center = FVector::ZeroVector;
 	FVector Along = FVector::ForwardVector;
 
+	/** Type de fret du quai : fluide ou matériaux. */
+	bool bFluid = false;
+
+	/** Raccord du type du quai, toujours visible. */
 	TWeakObjectPtr<AWRHose> Hose;
+	/** Raccord de l'autre type, quand un wagon de matériaux s'arrête en face d'un quai fluide ou l'inverse. Montré seulement s'il sert. */
+	TWeakObjectPtr<AWRHose> OtherHose;
+
+	/** Point du bac d'où sortent les raccords, et direction vers la voie. */
+	FVector Anchor = FVector::ZeroVector;
+	FVector TowardsTrack = FVector::ForwardVector;
 
 	/** Transfert que ce quai est en train de faire, avec un wagon qui peut être en face d'un autre quai. */
 	TWeakObjectPtr<AFGRailroadVehicle> Vehicle;
@@ -28,13 +38,14 @@ struct FWRBay
 
 	/** Ce que le tuyau de ce quai doit faire à cette image, d'après le quai qui sert le wagon en face. */
 	bool bPlug = false;
+	bool bPlugOther = false;
 	bool bToWagon = false;
 	/** Wagon sur lequel le tuyau est branché. */
 	TWeakObjectPtr<AFGRailroadVehicle> Plugged;
 };
 
 /**
- * Remplace la grue des quais de fret par un tuyau, et garde un conteneur sur les wagons vides.
+ * Remplace la grue des quais de fret par un tuyau (fluides) ou une gaine (matériaux), et garde un conteneur sur les wagons vides.
  *
  * Tout se déduit de ce que le jeu réplique déjà (véhicule accosté et état de chaque quai) : chaque joueur
  * l'affiche pour lui-même, et rien ne change dans les transferts. Sur un serveur dédié, seuls les conteneurs
@@ -62,7 +73,11 @@ private:
 	/** Quais et wagons construits ou détruits depuis la dernière fois. */
 	void Scan();
 	void ScanBays();
+	/** Cherche le bac du quai et y pose son raccord. */
 	void CreateHose(FWRBay& Bay) const;
+	AWRHose* SpawnHose(const FWRBay& Bay, bool bFluid) const;
+	/** Toit d'un conteneur : X le long de la voie, Y en travers. */
+	FVector2D FindRoofSize() const;
 
 	static void KeepContainer(AFGFreightWagon* Wagon);
 	static void HideCraneContainer(const AFGBuildableTrainPlatformCargo* Platform);
