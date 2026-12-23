@@ -39,6 +39,10 @@ struct WAGONROUTING_API FWRWagonInfo
 	UPROPERTY()
 	int32 AutoPlatform = 0;
 
+	/** Quais de fret où ce wagon ne peut pas aller : son contenu est solide et le quai fluide, ou l'inverse. */
+	UPROPERTY()
+	TArray<int32> BlockedPlatforms;
+
 	/** Règle : WRAuto, 0 = aucun quai, sinon numéro du quai. */
 	UPROPERTY()
 	int32 Rule = -1;

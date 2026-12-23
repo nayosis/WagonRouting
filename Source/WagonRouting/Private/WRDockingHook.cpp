@@ -51,6 +51,12 @@ FString FWRDockingHook::GetStationName(const AFGBuildableRailroadStation* Statio
 	return Identifier ? Identifier->GetStationName().ToString() : FString();
 }
 
+bool FWRDockingHook::CanServe(const AFGFreightWagon* Wagon, const AFGBuildableTrainPlatform* Platform)
+{
+	const AFGBuildableTrainPlatformCargo* Cargo = Cast<AFGBuildableTrainPlatformCargo>(Platform);
+	return Wagon && Cargo && Wagon->CanDockWithPlatformOfType(Cargo->mFreightCargoType);
+}
+
 void FWRDockingHook::CollectPlatforms(AFGBuildableRailroadStation* Station, TArray<AFGBuildableTrainPlatform*>& OutPlatforms)
 {
 	OutPlatforms.Reset();
@@ -219,6 +225,11 @@ bool FWRDockingHook::TryDockWithTable(AFGBuildableRailroadStation* Station, AFGL
 			{
 				UE_LOG(LogWagonRouting, Warning, TEXT("  wagon %d : le quai %d n'est pas un quai de fret"), WagonNumber, Target);
 			}
+			continue;
+		}
+		if (!CanServe(Wagon, Platforms[Target - 1]))
+		{
+			UE_LOG(LogWagonRouting, Warning, TEXT("  wagon %d : ignoré, son contenu (solide ou fluide) ne va pas avec le quai %d"), WagonNumber, Target);
 			continue;
 		}
 

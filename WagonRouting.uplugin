@@ -1,8 +1,8 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.3.0",
-	"SemVersion": "0.3.0",
+	"VersionName": "0.4.0",
+	"SemVersion": "0.4.0",
 	"GameVersion": ">=520140",
 	"FriendlyName": "Wagon Routing",
 	"Description": "Route each freight car to the platform of your choice, per train and per station.",

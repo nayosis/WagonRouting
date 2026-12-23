@@ -269,7 +269,11 @@ void UWRStopPanel::HandleStopInfo(const FWRStopInfo& Info)
 	{
 		return; // Réponse pour un arrêt qu'on n'affiche plus.
 	}
-	const bool bSameLayout = Current.Train && Current.Wagons.Num() == Info.Wagons.Num() && Current.Platforms == Info.Platforms;
+	bool bSameLayout = Current.Train && Current.Wagons.Num() == Info.Wagons.Num() && Current.Platforms == Info.Platforms;
+	for (int32 Index = 0; bSameLayout && Index < Info.Wagons.Num(); ++Index)
+	{
+		bSameLayout = Current.Wagons[Index].BlockedPlatforms == Info.Wagons[Index].BlockedPlatforms;
+	}
 	Current = Info;
 	if (bSameLayout)
 	{
@@ -346,8 +350,9 @@ void UWRStopPanel::RebuildRows()
 		for (int32 P = 0; P < Current.Platforms.Num(); ++P)
 		{
 			const EWRPlatformKind Kind = Current.Platforms[P];
-			const TCHAR* Detail = Kind == EWRPlatformKind::Load ? TEXT("charge") : Kind == EWRPlatformKind::Unload ? TEXT("décharge") : TEXT("vide");
-			AddChoice(P + 1, FText::FromString(FString::Printf(TEXT("Quai %d"), P + 1)), Fr(Detail), Kind != EWRPlatformKind::Empty);
+			const bool bBlocked = Wagon.BlockedPlatforms.Contains(P + 1);
+			const TCHAR* Detail = bBlocked ? TEXT("incompatible") : Kind == EWRPlatformKind::Load ? TEXT("charge") : Kind == EWRPlatformKind::Unload ? TEXT("décharge") : TEXT("vide");
+			AddChoice(P + 1, FText::FromString(FString::Printf(TEXT("Quai %d"), P + 1)), Fr(Detail), Kind != EWRPlatformKind::Empty && !bBlocked);
 		}
 		AddChoice(0, Fr(TEXT("Aucun")), Fr(TEXT("ignoré")), true);
 
@@ -385,6 +390,7 @@ FText UWRStopPanel::DescribePlan() const
 	Queues.SetNum(Current.Platforms.Num());
 	TArray<FString> Ignored;
 	TArray<FString> Missing;
+	TArray<FString> Blocked;
 	for (int32 Index = 0; Index < Current.Wagons.Num(); ++Index)
 	{
 		const FWRWagonInfo& Wagon = Current.Wagons[Index];
@@ -398,6 +404,10 @@ FText UWRStopPanel::DescribePlan() const
 		else if (!Queues.IsValidIndex(Platform - 1) || Current.Platforms[Platform - 1] == EWRPlatformKind::Empty)
 		{
 			Missing.Add(Number); // La gare a changé depuis que la règle a été posée.
+		}
+		else if (Wagon.BlockedPlatforms.Contains(Platform))
+		{
+			Blocked.Add(Number); // Le wagon a changé de contenu depuis que la règle a été posée.
 		}
 		else
 		{
@@ -418,6 +428,10 @@ FText UWRStopPanel::DescribePlan() const
 	if (Missing.Num() > 0)
 	{
 		Lines.Add(TEXT("Attention, quai absent ou sans fret : wagon ") + FString::Join(Missing, TEXT(", ")));
+	}
+	if (Blocked.Num() > 0)
+	{
+		Lines.Add(TEXT("Attention, quai solide / fluide incompatible, non servi : wagon ") + FString::Join(Blocked, TEXT(", ")));
 	}
 	return FText::FromString(FString::Join(Lines, TEXT("\n")));
 }
