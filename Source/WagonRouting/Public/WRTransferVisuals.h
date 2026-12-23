@@ -20,8 +20,6 @@ struct FWRBay
 	FVector Along = FVector::ForwardVector;
 
 	TWeakObjectPtr<AWRHose> Hose;
-	/** Le bac n'a pas été trouvé : on ne le dit qu'une fois dans le journal. */
-	bool bReportedNoTank = false;
 
 	/** Transfert que ce quai est en train de faire, avec un wagon qui peut être en face d'un autre quai. */
 	TWeakObjectPtr<AFGRailroadVehicle> Vehicle;

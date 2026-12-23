@@ -28,6 +28,17 @@ namespace
 	constexpr double FacingAside = 300.0;
 	constexpr double FacingHeight = 600.0;
 
+	/** Relevé du quai vu de dessus, en cm dans son repère. On part à côté de la grue, qui pend au-dessus de la voie. */
+	constexpr double ProfileStart = 350.0;
+	constexpr double ProfileEnd = 1600.0;
+	constexpr double ProfileStep = 50.0;
+	constexpr double ProfileTop = 1000.0;
+	/** Le trottoir est plus bas que ça, le bac plus haut. */
+	constexpr double TankMinHeight = 300.0;
+	/** Position estimée d'après les vidéos, si le relevé ne donne rien. */
+	constexpr double FallbackEdge = 900.0;
+	constexpr double FallbackTop = 650.0;
+
 	bool IsTransferring(ETrainPlatformDockingStatus Status)
 	{
 		return Status == ETrainPlatformDockingStatus::ETPDS_Loading || Status == ETrainPlatformDockingStatus::ETPDS_Unloading;
@@ -256,61 +267,61 @@ void UWRTransferVisuals::ScanBays()
 void UWRTransferVisuals::CreateHose(FWRBay& Bay) const
 {
 	UWorld* World = GetWorld();
-	const FVector Up = FVector::UpVector;
-	const FVector Side = Up ^ Bay.Along;
-	const FCollisionObjectQueryParams Solid(ECC_WorldStatic);
-	const FCollisionQueryParams Precise(SCENE_QUERY_STAT(WagonRoutingTank), true);
-
-	// Le bac longe la voie d'un côté, la passerelle est plus basse de l'autre : à hauteur de conteneur,
-	// la surface la plus proche est celle du bac.
-	FVector Face = FVector::ZeroVector;
-	FVector TowardsTrack = FVector::ZeroVector;
-	for (const double Height : { 300.0, 230.0 })
+	const AFGBuildableTrainPlatformCargo* Platform = Bay.Platform.Get();
+	if (!Platform)
 	{
-		double Nearest = TNumericLimits<double>::Max();
-		for (const double Sign : { -1.0, 1.0 })
+		return;
+	}
+
+	// Repères du quai dans le jeu (Build_TrainDockingStation et sa version fluide) : 16 m sur 34, la voie au milieu à
+	// hauteur 0, le bac toujours du côté +Y, ses entrées et sorties à 16 m de la voie. Le bord du bac n'est écrit nulle
+	// part : on relève le profil du quai vu de dessus, de la voie vers le bac, et le bac est la première marche haute.
+	const FTransform& Base = Platform->GetActorTransform();
+	const FCollisionObjectQueryParams Anything(FCollisionObjectQueryParams::AllObjects);
+	double EdgeY = 0.0;
+	double TopZ = 0.0;
+	bool bFound = false;
+	FString Profile;
+	for (const bool bPrecise : { true, false })
+	{
+		const FCollisionQueryParams Query(SCENE_QUERY_STAT(WagonRoutingTank), bPrecise);
+		Profile += bPrecise ? TEXT("précis") : TEXT(" ; simple");
+		for (double Y = ProfileStart; Y <= ProfileEnd && !bFound; Y += ProfileStep)
 		{
-			const FVector Outwards = Side * Sign;
-			const FVector Start = Bay.Center + Up * Height + Outwards * 120.0;
 			FHitResult Hit;
-			if (World->LineTraceSingleByObjectType(Hit, Start, Start + Outwards * 530.0, Solid, Precise) && !Hit.bStartPenetrating && Hit.Distance < Nearest)
+			const bool bHit = World->LineTraceSingleByObjectType(Hit, Base.TransformPosition(FVector(0.0, Y, ProfileTop)),
+				Base.TransformPosition(FVector(0.0, Y, -50.0)), Anything, Query) && !Hit.bStartPenetrating;
+			const double Z = bHit ? Base.InverseTransformPosition(Hit.ImpactPoint).Z : -1.0;
+			Profile += FString::Printf(TEXT(" %.0f:%.0f"), Y, Z);
+			if (Z >= TankMinHeight)
 			{
-				Nearest = Hit.Distance;
-				Face = Hit.ImpactPoint;
-				TowardsTrack = -Outwards;
+				bFound = true;
+				EdgeY = Y;
+				TopZ = Z;
 			}
 		}
-		if (!TowardsTrack.IsZero())
+		if (bFound)
 		{
 			break;
 		}
 	}
-
-	FHitResult Top;
-	const FVector Inside = Face - TowardsTrack * 35.0;
-	const FVector From(Inside.X, Inside.Y, Bay.Center.Z + 700.0);
-	const bool bFound = !TowardsTrack.IsZero()
-		&& World->LineTraceSingleByObjectType(Top, From, From - Up * 500.0, Solid, Precise)
-		&& !Top.bStartPenetrating && Top.ImpactNormal.Z > 0.5;
 	if (!bFound)
 	{
-		if (!Bay.bReportedNoTank)
-		{
-			Bay.bReportedNoTank = true;
-			UE_LOG(LogWagonRouting, Warning, TEXT("Tuyau : bac introuvable pour %s, son tuyau ne s'affichera pas"), *GetNameSafe(Bay.Platform.Get()));
-		}
-		return;
+		EdgeY = FallbackEdge;
+		TopZ = FallbackTop;
 	}
+	const FVector Anchor = Base.TransformPosition(FVector(0.0, EdgeY + 50.0, TopZ));
+	const FVector TowardsTrack = Base.TransformVectorNoScale(FVector(0.0, -1.0, 0.0));
 
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AWRHose* Hose = World->SpawnActor<AWRHose>(Params))
 	{
-		Hose->Setup(Top.ImpactPoint, TowardsTrack);
+		Hose->Setup(Anchor, TowardsTrack);
 		Bay.Hose = Hose;
-		UE_LOG(LogWagonRouting, Log, TEXT("Tuyau posé sur %s : bac à %.0f cm de la voie, dessus à %.0f cm"), *GetNameSafe(Bay.Platform.Get()),
-			FVector::Dist2D(Face, Bay.Center), Top.ImpactPoint.Z - Bay.Center.Z);
+		UE_LOG(LogWagonRouting, Log, TEXT("Tuyau posé sur %s : %s, bord à %.0f cm de la voie, dessus à %.0f cm. Profil (distance:hauteur) %s"),
+			*GetNameSafe(Platform), bFound ? TEXT("bac trouvé") : TEXT("bac introuvable, position estimée"), EdgeY, TopZ, *Profile);
 	}
 }
 

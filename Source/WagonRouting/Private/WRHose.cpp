@@ -10,12 +10,12 @@
 
 namespace
 {
-	constexpr int32 SegmentCount = 24;
-	constexpr float HoseDiameter = 50.f;
+	constexpr int32 SegmentCount = 32;
+	constexpr float HoseDiameter = 70.f;
 	constexpr float DrawDistance = 25000.f;
 
 	/** Hauteur de l'embout, du toit du wagon au départ du tuyau. */
-	constexpr float NozzleHeight = 75.f;
+	constexpr float NozzleHeight = 100.f;
 	/** L'embout arrive au-dessus du toit à cette hauteur, puis descend. */
 	constexpr float HoverHeight = 100.f;
 
@@ -177,17 +177,18 @@ void AWRHose::UpdateShape(bool bToWagon)
 	const float D = FMath::SmoothStep(0.f, 1.f, Down);
 
 	// Au repos, l'embout attend juste à côté du socle, au-dessus du bord du bac.
-	const FVector Rest = Anchor + TowardsTrack * 75.f + Up * 55.f;
+	const FVector Rest = Anchor + TowardsTrack * 110.f + Up * 70.f;
 	const FVector Hover = Roof + Up * HoverHeight;
 	const FVector Tip = FMath::Lerp(Rest, Hover, static_cast<double>(K)) + Up * (FMath::Sin(K * UE_PI) * 50.f - D * HoverHeight);
 	const FVector NozzleTop = Tip + Up * NozzleHeight;
 
-	Stretch(Fittings[0], Anchor - Up * 20.f, Anchor + Up * 25.f, 100.f);
-	Stretch(Fittings[1], Tip, Tip + Up * 14.f, 125.f);
-	Stretch(Fittings[2], Tip + Up * 10.f, Tip + Up * 36.f, 112.f);
-	Stretch(Fittings[3], Tip + Up * 32.f, NozzleTop + Up * 5.f, 80.f);
+	Stretch(Fittings[0], Anchor - Up * 20.f, Anchor + Up * 35.f, 140.f);
+	Stretch(Fittings[1], Tip, Tip + Up * 20.f, 170.f);
+	Stretch(Fittings[2], Tip + Up * 15.f, Tip + Up * 50.f, 150.f);
+	Stretch(Fittings[3], Tip + Up * 45.f, NozzleTop + Up * 5.f, 110.f);
 
-	const double Rise = 70.0 + K * 90.0;
+	// L'arche suit la distance à franchir, sans monter jusqu'à la grue.
+	const double Rise = FMath::Clamp(FVector::Dist(Anchor, NozzleTop) * 0.25, 90.0, 250.0);
 	const FVector C1 = Anchor + Up * Rise + TowardsTrack * (K * 30.0);
 	const FVector C2 = NozzleTop + Up * Rise;
 	auto Point = [&](float T)
