@@ -1,4 +1,6 @@
 #include "WRRuleSubsystem.h"
+
+#include "WagonRoutingModule.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Subsystem/SubsystemActorManager.h"
@@ -6,6 +8,22 @@
 AWRRuleSubsystem::AWRRuleSubsystem()
 {
 	ReplicationPolicy = ESubsystemReplicationPolicy::SpawnOnServer;
+}
+
+void AWRRuleSubsystem::PreSaveGame_Implementation(int32 saveVersion, int32 gameVersion)
+{
+	// Une table sans règle équivaut à pas de table : inutile de la garder dans la partie.
+	Tables.RemoveAll([](const FWRRoutingTable& Table) { return Table.Rules.Num() == 0; });
+	UE_LOG(LogWagonRouting, Log, TEXT("Sauvegarde : %d table(s) de routage"), Tables.Num());
+}
+
+void AWRRuleSubsystem::PostLoadGame_Implementation(int32 saveVersion, int32 gameVersion)
+{
+	UE_LOG(LogWagonRouting, Log, TEXT("Chargement : %d table(s) de routage"), Tables.Num());
+	for (const FWRRoutingTable& Table : Tables)
+	{
+		UE_LOG(LogWagonRouting, Log, TEXT("  %s"), *Table.Describe());
+	}
 }
 
 AWRRuleSubsystem* AWRRuleSubsystem::Get(const UObject* WorldContext)

@@ -3,12 +3,24 @@
 Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
-**État : prototype non compilé.** Le code a été écrit d'après les en-têtes du jeu publiés avec SML (master, SML 3.12.1),
-sans éditeur Unreal sous la main. La première compilation dira ce qu'il faut corriger.
+**État : prototype.** Le déchargement et l'interface (0.2.0) sont testés en solo. La sauvegarde des règles (0.3.0) reste
+à tester en jeu, comme le chargement des wagons et le serveur dédié.
+
+## Interface
+
+Locomotive → horaire → réglages d'un arrêt : la section « Wagons à cet arrêt » montre une ligne par wagon, avec son
+contenu et un bouton par quai (`Auto`, `Quai 1`, `Quai 2`…, `Aucun`). Un clic est appliqué tout de suite : les boutons
+Enregistrer et Annuler de la fenêtre ne concernent que les réglages du jeu.
+
+- Les règles sont liées au nom du train et au nom de la gare : renommer l'un des deux les fait perdre, deux trains du
+  même nom les partagent, et deux arrêts à la même gare aussi.
+- Le wagon 1 est le plus proche de la locomotive de tête. Un train avec une locomotive à chaque bout peut accoster dans
+  l'autre sens : ses wagons sont alors numérotés à l'envers.
+- Le serveur calcule tout et l'envoie au joueur : l'interface est prévue pour le serveur dédié (mod installé des deux côtés).
 
 ## Ce que fait le prototype
 
-- Une table par couple (train, gare), réglée par commande de chat, gardée en mémoire sur le serveur (pas encore sauvegardée).
+- Une table par couple (train, gare), réglée par l'interface ou par commande de chat, gardée sur le serveur et enregistrée avec la partie.
 - À l'accostage, si le train a une table pour cette gare, le mod remplace `DockVehiclesToPlatforms` :
   - il parcourt les quais depuis la sortie de la gare (quai 1 = collé à la gare) ;
   - il numérote les wagons de fret depuis la locomotive qui accoste (wagon 1 = le plus proche, les locomotives ne comptent pas) ;
@@ -59,12 +71,18 @@ Test n° 2 : `/wr set "T1" "B" 2 2` : les deux wagons se vident l'un après l'au
 
 Test n° 3 : refaire les tests 1 et 2 sur le serveur dédié avec un joueur connecté.
 
+Test n° 4 (interface) : régler les mêmes règles depuis les réglages de l'arrêt, vérifier avec `/wr list`, rouvrir la
+fenêtre (les choix doivent être gardés), puis cliquer sur « Tout en auto » (`/wr list` doit être vide).
+
+Test n° 5 (sauvegarde) : régler des wagons, enregistrer la partie, revenir au menu, la recharger : les choix doivent être
+gardés dans l'interface et dans `/wr list`. Remettre « Tout en auto », enregistrer, recharger : `/wr list` doit être vide.
+
 Les journaux sont dans `FactoryGame.log` (catégorie `LogWagonRouting`) : ils listent les quais trouvés,
 la numérotation des wagons et le plan de chaque accostage.
 
 ## Ce qui n'est pas encore fait
 
-- Sauvegarde des tables avec la partie, réplication aux clients.
+- Reprise d'un accostage en cours : si la partie est enregistrée pendant qu'un quai sert plusieurs wagons, ceux qui
+  attendaient leur tour ne sont pas servis après le chargement ; ils le seront au passage suivant.
 - Vérification solide / fluide entre wagon et quai.
 - Limite de temps par wagon (règle « charger complètement ») et délai de sécurité de l'accostage.
-- Interface dans le menu de la gare.

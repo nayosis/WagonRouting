@@ -6,6 +6,7 @@ class AFGBuildableRailroadStation;
 class AFGBuildableTrainPlatform;
 class AFGLocomotive;
 class AFGRailroadVehicle;
+class AFGTrain;
 
 /**
  * Remplace l'appariement géométrique « wagon n -> quai n » par la table du couple (train, gare),
@@ -29,7 +30,17 @@ public:
 	/** Véhicules depuis la locomotive (index 0), dans la direction des quais. Le véhicule i est en face du quai i. */
 	static void CollectVehicles(AFGLocomotive* Locomotive, const TArray<AFGBuildableTrainPlatform*>& Platforms, TArray<AFGRailroadVehicle*>& OutVehicles);
 
+	/**
+	 * Même ordre que CollectVehicles, pour un train qui n'est pas en gare : on part de la locomotive de tête,
+	 * vers les wagons. Côté serveur seulement. Un train avec une locomotive à chaque bout peut accoster dans
+	 * l'autre sens : l'ordre réel est alors inversé.
+	 */
+	static void CollectVehiclesAwayFromStation(const AFGTrain* Train, TArray<AFGRailroadVehicle*>& OutVehicles);
+
 private:
+	/** Ajoute à OutVehicles la rame qui commence à Next, en s'éloignant de Start. */
+	static void WalkFrom(AFGRailroadVehicle* Start, AFGRailroadVehicle* Next, TArray<AFGRailroadVehicle*>& OutVehicles);
+
 	/** @return true si le mod a pris en charge l'accostage (OutResult = valeur de retour à renvoyer). */
 	static bool TryDockWithTable(AFGBuildableRailroadStation* Station, AFGLocomotive* Locomotive, bool& OutResult);
 
