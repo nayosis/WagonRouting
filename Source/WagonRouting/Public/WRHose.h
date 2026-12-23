@@ -10,7 +10,8 @@ class UStaticMeshComponent;
 
 /**
  * Raccord posé sur le bac d'un quai de fret. Il s'allonge jusqu'au toit du wagon, s'y branche, puis rentre.
- * Deux formes : un tuyau pour les fluides, une large gaine à soufflet finie par une hotte pour les matériaux.
+ * Deux formes : un tuyau pour les fluides, une large gaine à soufflet pour les matériaux. La gaine
+ * est un coude dressé sur le bac ; elle s'allonge vers le wagon, puis un second coude rabat sa bouche sur le toit.
  * Purement visuel : créé par chaque joueur pour lui-même, jamais répliqué, sans collision.
  */
 UCLASS(NotBlueprintable, NotPlaceable, Transient)
@@ -55,25 +56,28 @@ private:
 	UMaterialInterface* MakePaint(const FLinearColor& Color);
 
 	void UpdateShape(bool bToWagon);
-	/** Socle et embout. */
-	void UpdateFittings(const FVector& Tip);
+	void UpdatePipe(float K, float D, bool bToWagon);
+	void UpdateDuct(float K, float D, bool bToWagon);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Segments;
 
-	/** Socle, puis les pièces de l'embout ou de la hotte, de bas en haut. */
+	/** Plis de la gaine : toujours le même nombre, serrés au repos et écartés quand elle s'allonge. */
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Folds;
+
+	/** Socle, puis les pièces de l'embout ou de la bouche. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Fittings;
 
 	FVector Anchor = FVector::ZeroVector;
 	FVector TowardsTrack = FVector::ForwardVector;
 	FVector Roof = FVector::ZeroVector;
-	/** Place de l'embout ou de la hotte au repos. */
-	FVector Rest = FVector::ZeroVector;
 
 	bool bDuct = false;
-	/** Taille de la hotte : X le long de la voie, Y en travers. */
-	FVector2D HoodSize = FVector2D::ZeroVector;
+	/** Gaine : longueur le long de la voie, et épaisseur. */
+	float DuctLength = 0.f;
+	float DuctDepth = 0.f;
 
 	/** 0 = rentré, 1 = au-dessus du wagon. */
 	float Extend = 0.f;

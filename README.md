@@ -23,7 +23,7 @@ Enregistrer et Annuler de la fenêtre ne concernent que les réglages du jeu.
 Visible par chaque joueur qui a le mod, pour tous les trains et tous les quais de fret, solides ou fluides, avec ou sans règle.
 
 - La grue ne bouge plus. Un raccord sort du bac du quai en face du wagon et se pose sur son toit pendant le transfert,
-  même si le contenu part vers un autre quai : un tuyau pour les fluides, une large gaine et sa hotte pour les matériaux.
+  même si le contenu part vers un autre quai : un tuyau pour les fluides, une large gaine en coude pour les matériaux.
   Un wagon sans quai de fret en face est servi sans raccord.
 - Un wagon vide garde son conteneur ou sa citerne. Après un rechargement de la partie, un wagon vide peut reprendre
   le conteneur solide.
