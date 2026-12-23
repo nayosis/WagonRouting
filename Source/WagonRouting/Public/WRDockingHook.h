@@ -12,9 +12,12 @@ class AFGRailroadVehicle;
  * et sert plusieurs wagons à la suite sur un même quai.
  *
  * Déclarée friend de AFGBuildableRailroadStation et AFGBuildableTrainPlatform dans Config/AccessTransformers.ini.
+ * Doit rester une « class » (et pas une « struct ») : l'Access Transformer génère « friend class FWRDockingHook; »,
+ * et MSVC refuse le mélange des deux (C4099, traité comme une erreur).
  */
-struct WAGONROUTING_API FWRDockingHook
+class WAGONROUTING_API FWRDockingHook
 {
+public:
 	static void Install();
 
 	static FString GetTrainName(const AFGLocomotive* Locomotive);
