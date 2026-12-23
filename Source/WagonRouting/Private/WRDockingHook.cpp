@@ -89,7 +89,12 @@ void FWRDockingHook::CollectVehicles(AFGLocomotive* Locomotive, const TArray<AFG
 		Next = FVector::DistSquared(Front->GetActorLocation(), FirstPlatform) <= FVector::DistSquared(Back->GetActorLocation(), FirstPlatform) ? Front : Back;
 	}
 
-	AFGRailroadVehicle* Previous = Locomotive;
+	WalkFrom(Locomotive, Next, OutVehicles);
+}
+
+void FWRDockingHook::WalkFrom(AFGRailroadVehicle* Start, AFGRailroadVehicle* Next, TArray<AFGRailroadVehicle*>& OutVehicles)
+{
+	AFGRailroadVehicle* Previous = Start;
 	AFGRailroadVehicle* Current = Next;
 	while (Current && !OutVehicles.Contains(Current))
 	{
@@ -99,6 +104,48 @@ void FWRDockingHook::CollectVehicles(AFGLocomotive* Locomotive, const TArray<AFG
 		AFGRailroadVehicle* Following = (A != Previous) ? A : B;
 		Previous = Current;
 		Current = Following;
+	}
+}
+
+void FWRDockingHook::CollectVehiclesAwayFromStation(const AFGTrain* Train, TArray<AFGRailroadVehicle*>& OutVehicles)
+{
+	OutVehicles.Reset();
+	AFGRailroadVehicle* Head = Train->GetMultipleUnitMaster();
+	if (!Head)
+	{
+		// Personne aux commandes : la première locomotive de la rame.
+		TArray<AFGRailroadVehicle*> All;
+		if (AFGRailroadVehicle* First = Train->GetFirstVehicle())
+		{
+			All.Add(First);
+			AFGRailroadVehicle* Front = First->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_FRONT);
+			WalkFrom(First, Front ? Front : First->GetCoupledVehicleAt(ERailroadVehicleCoupler::RVC_BACK), All);
+		}
+		AFGRailroadVehicle** Found = All.FindByPredicate([](const AFGRailroadVehicle* Vehicle) { return Vehicle->IsA<AFGLocomotive>(); });
+		Head = Found ? *Found : nullptr;
+	}
+	if (!Head)
+	{
+		return;
+	}
+
+	// Locomotives en double traction : on garde le côté où se trouvent les wagons.
+	int32 BestWagons = -1;
+	for (const ERailroadVehicleCoupler Side : { ERailroadVehicleCoupler::RVC_FRONT, ERailroadVehicleCoupler::RVC_BACK })
+	{
+		TArray<AFGRailroadVehicle*> Vehicles;
+		Vehicles.Add(Head);
+		WalkFrom(Head, Head->GetCoupledVehicleAt(Side), Vehicles);
+		int32 Wagons = 0;
+		for (const AFGRailroadVehicle* Vehicle : Vehicles)
+		{
+			Wagons += Vehicle->IsA<AFGFreightWagon>() ? 1 : 0;
+		}
+		if (Wagons > BestWagons)
+		{
+			BestWagons = Wagons;
+			OutVehicles = MoveTemp(Vehicles);
+		}
 	}
 }
 
