@@ -32,7 +32,6 @@ The server and every player need the same version of the mod.
 - A train with a locomotive at each end can dock the other way round. Its cars are then numbered in reverse.
 - If you save while a platform is serving several cars, the cars still waiting are skipped after loading, until the next stop.
 - After loading a save, an empty fluid car may show the solid container.
-- Loading (as opposed to unloading) and fluid cars have had little testing so far.
 - The hose and the bellows have no sound yet.
 
 ## Bugs and suggestions

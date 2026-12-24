@@ -4,7 +4,7 @@ Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de so
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
 **État : version 1.0.0 en préparation.** Le déchargement, l'interface et la sauvegarde des règles sont testés en solo et sur serveur dédié (0.3.0).
-La gaine et les conteneurs des wagons vides sont testés en solo (0.5.1). Restent à tester en jeu : le tuyau des fluides, le contrôle solide / fluide, le chargement, et l'affichage sur un serveur dédié.
+La gaine, les conteneurs des wagons vides, le tuyau des fluides et le chargement sont testés en jeu (0.5), la gaine aussi sur le serveur dédié.
 
 ## Interface
 
