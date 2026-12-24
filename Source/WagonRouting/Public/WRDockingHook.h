@@ -4,6 +4,7 @@
 
 class AFGBuildableRailroadStation;
 class AFGBuildableTrainPlatform;
+class AFGFreightWagon;
 class AFGLocomotive;
 class AFGRailroadVehicle;
 class AFGTrain;
@@ -12,7 +13,7 @@ class AFGTrain;
  * Remplace l'appariement géométrique « wagon n -> quai n » par la table du couple (train, gare),
  * et sert plusieurs wagons à la suite sur un même quai.
  *
- * Déclarée friend de AFGBuildableRailroadStation et AFGBuildableTrainPlatform dans Config/AccessTransformers.ini.
+ * Déclarée friend de AFGBuildableRailroadStation, AFGBuildableTrainPlatform et AFGBuildableTrainPlatformCargo dans Config/AccessTransformers.ini.
  * Doit rester une « class » (et pas une « struct ») : l'Access Transformer génère « friend class FWRDockingHook; »,
  * et MSVC refuse le mélange des deux (C4099, traité comme une erreur).
  */
@@ -23,6 +24,9 @@ public:
 
 	static FString GetTrainName(const AFGLocomotive* Locomotive);
 	static FString GetStationName(const AFGBuildableRailroadStation* Station);
+
+	/** Solide avec solide, fluide avec fluide. Un wagon vide va partout. false aussi pour un quai sans fret. */
+	static bool CanServe(const AFGFreightWagon* Wagon, const AFGBuildableTrainPlatform* Platform);
 
 	/** Quais à partir de la sortie de la gare, dans l'ordre (index 0 = quai 1, collé à la gare). */
 	static void CollectPlatforms(AFGBuildableRailroadStation* Station, TArray<AFGBuildableTrainPlatform*>& OutPlatforms);

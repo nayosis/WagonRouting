@@ -3,8 +3,8 @@
 Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
-**État : prototype.** Le déchargement et l'interface (0.2.0) sont testés en solo. La sauvegarde des règles (0.3.0) reste
-à tester en jeu, comme le chargement des wagons et le serveur dédié.
+**État : prototype.** Le déchargement, l'interface et la sauvegarde des règles (0.3.0) sont testés en solo et sur serveur dédié.
+Le tuyau, la gaine, les conteneurs des wagons vides et le contrôle solide / fluide (0.5.0) restent à tester en jeu, comme le chargement.
 
 ## Interface
 
@@ -17,6 +17,22 @@ Enregistrer et Annuler de la fenêtre ne concernent que les réglages du jeu.
 - Le wagon 1 est le plus proche de la locomotive de tête. Un train avec une locomotive à chaque bout peut accoster dans
   l'autre sens : ses wagons sont alors numérotés à l'envers.
 - Le serveur calcule tout et l'envoie au joueur : l'interface est prévue pour le serveur dédié (mod installé des deux côtés).
+
+## Affichage des transferts
+
+Visible par chaque joueur qui a le mod, pour tous les trains et tous les quais de fret, solides ou fluides, avec ou sans règle.
+
+- La grue ne bouge plus. Un raccord sort du bac du quai en face du wagon et se pose sur son toit pendant le transfert,
+  même si le contenu part vers un autre quai : un tuyau pour les fluides, une large gaine en coude pour les matériaux.
+  Un wagon sans quai de fret en face est servi sans raccord.
+- Un wagon vide garde son conteneur ou sa citerne. Après un rechargement de la partie, un wagon vide peut reprendre
+  le conteneur solide.
+- Les transferts eux-mêmes ne changent pas : durées, quantités et ordre restent ceux du jeu.
+
+## Solide et fluide
+
+Un wagon plein ne peut aller que vers un quai du même type. L'interface grise les autres, et une règle devenue
+impossible est ignorée à l'accostage. Un wagon vide peut aller vers les deux.
 
 ## Ce que fait le prototype
 
@@ -84,5 +100,5 @@ la numérotation des wagons et le plan de chaque accostage.
 
 - Reprise d'un accostage en cours : si la partie est enregistrée pendant qu'un quai sert plusieurs wagons, ceux qui
   attendaient leur tour ne sont pas servis après le chargement ; ils le seront au passage suivant.
-- Vérification solide / fluide entre wagon et quai.
+- Son du tuyau et de la gaine : le transfert est silencieux.
 - Limite de temps par wagon (règle « charger complètement ») et délai de sécurité de l'accostage.

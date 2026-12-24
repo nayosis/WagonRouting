@@ -79,7 +79,14 @@ bool FWRStopInfo::Build(AFGTrain* InTrain, AFGTrainStationIdentifier* InStation,
 		}
 		FWRWagonInfo& Info = OutInfo.Wagons.AddDefaulted_GetRef();
 		ReadContents(Wagon, Info);
-		if (OutInfo.Platforms.IsValidIndex(Segment - 1) && OutInfo.Platforms[Segment - 1] != EWRPlatformKind::Empty)
+		for (int32 Index = 0; Index < Buildings.Num(); ++Index)
+		{
+			if (OutInfo.Platforms[Index] != EWRPlatformKind::Empty && !FWRDockingHook::CanServe(Wagon, Buildings[Index]))
+			{
+				Info.BlockedPlatforms.Add(Index + 1);
+			}
+		}
+		if (OutInfo.Platforms.IsValidIndex(Segment - 1) && OutInfo.Platforms[Segment - 1] != EWRPlatformKind::Empty && !Info.BlockedPlatforms.Contains(Segment))
 		{
 			Info.AutoPlatform = Segment;
 		}
