@@ -5,10 +5,10 @@
 #include "WRChatCommand.generated.h"
 
 /**
- * Commande de chat du prototype :
- *   /wr set "<train>" "<gare>" <wagon> <quai|auto|aucun>
- *   /wr show "<train>" "<gare>"
- *   /wr clear "<train>" "<gare>"
+ * Commande de chat (« aucun » est accepté comme « none ») :
+ *   /wr set "<train>" "<station>" <car> <platform|auto|none>
+ *   /wr show "<train>" "<station>"
+ *   /wr clear "<train>" "<station>"
  *   /wr list
  */
 UCLASS()

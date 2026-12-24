@@ -3,6 +3,7 @@
 #include "UI/WRChoiceButton.h"
 #include "WagonRoutingModule.h"
 #include "WRRemoteCallObject.h"
+#include "WRText.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/HorizontalBox.h"
@@ -40,9 +41,9 @@ namespace
 	const FLinearColor TextColor(0.85f, 0.85f, 0.85f);
 	const FLinearColor DetailColor(0.45f, 0.45f, 0.45f);
 
-	FText Fr(const TCHAR* Text)
+	FText Tr(const TCHAR* English, const TCHAR* French)
 	{
-		return FText::FromString(Text);
+		return FText::FromString(WRText::Pick(English, French));
 	}
 
 	/** Les fenêtres du jeu sont des Blueprints : leurs variables ne se lisent en C++ que par leur nom. */
@@ -95,11 +96,11 @@ void UWRStopPanel::BuildTree()
 	WidgetTree->RootWidget = Root;
 
 	UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Title = MakeText(Fr(TEXT("Wagons à cet arrêt")), 13, TextColor);
+	Title = MakeText(Tr(TEXT("Freight cars at this stop"), TEXT("Wagons à cet arrêt")), 13, TextColor);
 	UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(Title);
 	TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	TitleSlot->SetVerticalAlignment(VAlign_Center);
-	ResetButton = MakeButton(ResetWagon, FWRStopInfo::WRAuto, Fr(TEXT("Tout en auto")), FText::GetEmpty());
+	ResetButton = MakeButton(ResetWagon, FWRStopInfo::WRAuto, Tr(TEXT("All auto"), TEXT("Tout en auto")), FText::GetEmpty());
 	Header->AddChildToHorizontalBox(ResetButton);
 	Root->AddChildToVerticalBox(Header)->SetPadding(FMargin(0.f, 12.f, 0.f, 6.f));
 
@@ -239,7 +240,7 @@ void UWRStopPanel::Poll()
 		RebuildRows();
 		if (!Train)
 		{
-			Summary->SetText(Fr(TEXT("Train ou gare introuvable pour cet arrêt.")));
+			Summary->SetText(Tr(TEXT("Could not find the train or station for this stop."), TEXT("Train ou gare introuvable pour cet arrêt.")));
 			return;
 		}
 
@@ -248,10 +249,10 @@ void UWRStopPanel::Poll()
 		RequestTime = FPlatformTime::Seconds();
 		if (!NewRemote)
 		{
-			Summary->SetText(Fr(TEXT("Le serveur n'a pas le mod Wagon Routing.")));
+			Summary->SetText(Tr(TEXT("The server does not have the Wagon Routing mod."), TEXT("Le serveur n'a pas le mod Wagon Routing.")));
 			return;
 		}
-		Summary->SetText(Fr(TEXT("Lecture des wagons et des quais…")));
+		Summary->SetText(Tr(TEXT("Reading freight cars and platforms…"), TEXT("Lecture des wagons et des quais…")));
 		UE_LOG(LogWagonRouting, Log, TEXT("Interface ouverte : %s à %s"), *Train->GetTrainName().ToString(), *Station->GetStationName().ToString());
 		NewRemote->Server_RequestStopInfo(Train, Station);
 		return;
@@ -259,7 +260,7 @@ void UWRStopPanel::Poll()
 
 	if (Remote.IsValid() && !Current.Train && FPlatformTime::Seconds() - RequestTime > AnswerTimeout)
 	{
-		Summary->SetText(Fr(TEXT("Pas de réponse du serveur pour cet arrêt.")));
+		Summary->SetText(Tr(TEXT("No answer from the server for this stop."), TEXT("Pas de réponse du serveur pour cet arrêt.")));
 	}
 }
 
@@ -316,17 +317,17 @@ void UWRStopPanel::RebuildRows()
 		const FWRWagonInfo& Wagon = Current.Wagons[Index];
 		const int32 Number = Index + 1;
 
-		FString Contents = TEXT("Vide");
+		FString Contents = WRText::Pick(TEXT("Empty"), TEXT("Vide"));
 		if (Wagon.Item)
 		{
 			const EResourceForm Form = UFGItemDescriptor::GetForm(Wagon.Item);
 			const bool bFluid = Form == EResourceForm::RF_LIQUID || Form == EResourceForm::RF_GAS;
-			Contents = FString::Printf(TEXT("%s : %d%s%s"), *UFGItemDescriptor::GetItemName(Wagon.Item).ToString(),
-				bFluid ? Wagon.Amount / 1000 : Wagon.Amount, bFluid ? TEXT(" m³") : TEXT(""), Wagon.bMixed ? TEXT(" + autres") : TEXT(""));
+			Contents = FString::Printf(TEXT("%s%s%d%s%s"), *UFGItemDescriptor::GetItemName(Wagon.Item).ToString(), WRText::Colon(),
+				bFluid ? Wagon.Amount / 1000 : Wagon.Amount, bFluid ? TEXT(" m³") : TEXT(""), Wagon.bMixed ? WRText::Pick(TEXT(" + others"), TEXT(" + autres")) : TEXT(""));
 		}
 
 		UVerticalBox* Labels = WidgetTree->ConstructWidget<UVerticalBox>();
-		Labels->AddChildToVerticalBox(MakeText(FText::FromString(FString::Printf(TEXT("Wagon %d"), Number)), 11, TextColor));
+		Labels->AddChildToVerticalBox(MakeText(FText::FromString(FString::Printf(TEXT("%s %d"), WRText::Pick(TEXT("Car"), TEXT("Wagon")), Number)), 11, TextColor));
 		UTextBlock* ContentsText = MakeText(FText::FromString(Contents), 9, DetailColor);
 		ContentsText->SetAutoWrapText(true);
 		Labels->AddChildToVerticalBox(ContentsText);
@@ -346,15 +347,18 @@ void UWRStopPanel::RebuildRows()
 			Buttons->AddChild(Box);
 			Choices.Add(Button);
 		};
-		AddChoice(FWRStopInfo::WRAuto, Fr(TEXT("Auto")), Fr(TEXT("en face")), true);
+		AddChoice(FWRStopInfo::WRAuto, Tr(TEXT("Auto"), TEXT("Auto")), Tr(TEXT("alongside"), TEXT("en face")), true);
 		for (int32 P = 0; P < Current.Platforms.Num(); ++P)
 		{
 			const EWRPlatformKind Kind = Current.Platforms[P];
 			const bool bBlocked = Wagon.BlockedPlatforms.Contains(P + 1);
-			const TCHAR* Detail = bBlocked ? TEXT("incompatible") : Kind == EWRPlatformKind::Load ? TEXT("charge") : Kind == EWRPlatformKind::Unload ? TEXT("décharge") : TEXT("vide");
-			AddChoice(P + 1, FText::FromString(FString::Printf(TEXT("Quai %d"), P + 1)), Fr(Detail), Kind != EWRPlatformKind::Empty && !bBlocked);
+			const TCHAR* Detail = bBlocked ? TEXT("incompatible")
+				: Kind == EWRPlatformKind::Load ? WRText::Pick(TEXT("loads"), TEXT("charge"))
+				: Kind == EWRPlatformKind::Unload ? WRText::Pick(TEXT("unloads"), TEXT("décharge"))
+				: WRText::Pick(TEXT("empty"), TEXT("vide"));
+			AddChoice(P + 1, FText::FromString(FString::Printf(TEXT("%s %d"), WRText::Pick(TEXT("Platf."), TEXT("Quai")), P + 1)), FText::FromString(Detail), Kind != EWRPlatformKind::Empty && !bBlocked);
 		}
-		AddChoice(0, Fr(TEXT("Aucun")), Fr(TEXT("ignoré")), true);
+		AddChoice(0, Tr(TEXT("None"), TEXT("Aucun")), Tr(TEXT("skipped"), TEXT("ignoré")), true);
 
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Row->AddChildToHorizontalBox(LabelColumn)->SetVerticalAlignment(VAlign_Center);
@@ -382,7 +386,7 @@ FText UWRStopPanel::DescribePlan() const
 {
 	if (Current.Wagons.Num() == 0)
 	{
-		return Fr(TEXT("Ce train n'a pas de wagon de fret."));
+		return Tr(TEXT("This train has no freight cars."), TEXT("Ce train n'a pas de wagon de fret."));
 	}
 
 	TArray<FString> Lines;
@@ -411,27 +415,28 @@ FText UWRStopPanel::DescribePlan() const
 		}
 		else
 		{
-			Queues[Platform - 1].Add(FString::Printf(TEXT("wagon %s%s"), *Number, bAuto ? TEXT(" (auto)") : TEXT("")));
+			Queues[Platform - 1].Add(FString::Printf(TEXT("%s %s%s"), WRText::Pick(TEXT("car"), TEXT("wagon")), *Number, bAuto ? TEXT(" (auto)") : TEXT("")));
 		}
 	}
 	for (int32 P = 0; P < Queues.Num(); ++P)
 	{
 		if (Queues[P].Num() > 0)
 		{
-			Lines.Add(FString::Printf(TEXT("Quai %d : %s"), P + 1, *FString::Join(Queues[P], TEXT(", puis "))));
+			Lines.Add(FString::Printf(TEXT("%s %d%s%s"), WRText::Pick(TEXT("Platform"), TEXT("Quai")), P + 1, WRText::Colon(),
+				*FString::Join(Queues[P], WRText::Pick(TEXT(", then "), TEXT(", puis ")))));
 		}
 	}
 	if (Ignored.Num() > 0)
 	{
-		Lines.Add(TEXT("Non servis : wagon ") + FString::Join(Ignored, TEXT(", ")));
+		Lines.Add(FString(WRText::Pick(TEXT("Not served: car "), TEXT("Non servis : wagon "))) + FString::Join(Ignored, TEXT(", ")));
 	}
 	if (Missing.Num() > 0)
 	{
-		Lines.Add(TEXT("Attention, quai absent ou sans fret : wagon ") + FString::Join(Missing, TEXT(", ")));
+		Lines.Add(FString(WRText::Pick(TEXT("Warning, missing or non-freight platform: car "), TEXT("Attention, quai absent ou sans fret : wagon "))) + FString::Join(Missing, TEXT(", ")));
 	}
 	if (Blocked.Num() > 0)
 	{
-		Lines.Add(TEXT("Attention, quai solide / fluide incompatible, non servi : wagon ") + FString::Join(Blocked, TEXT(", ")));
+		Lines.Add(FString(WRText::Pick(TEXT("Warning, solid / fluid platform mismatch, not served: car "), TEXT("Attention, quai solide / fluide incompatible, non servi : wagon "))) + FString::Join(Blocked, TEXT(", ")));
 	}
 	return FText::FromString(FString::Join(Lines, TEXT("\n")));
 }

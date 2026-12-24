@@ -1,104 +1,47 @@
-# Wagon Routing (prototype)
+# Wagon Routing
 
-Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
-y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
+<img src="docs/ficsit/icon-512.png" alt="Wagon Routing" width="160">
 
-**État : prototype.** Le déchargement, l'interface et la sauvegarde des règles (0.3.0) sont testés en solo et sur serveur dédié.
-Le tuyau, la gaine, les conteneurs des wagons vides et le contrôle solide / fluide (0.5.0) restent à tester en jeu, comme le chargement.
+**Wagon Routing** lets you choose which freight platform each freight car uses, per train and per station.
 
-## Interface
+Several cars can share one platform: they are served one after the other. No more building one platform per car.
 
-Locomotive → horaire → réglages d'un arrêt : la section « Wagons à cet arrêt » montre une ligne par wagon, avec son
-contenu et un bouton par quai (`Auto`, `Quai 1`, `Quai 2`…, `Aucun`). Un clic est appliqué tout de suite : les boutons
-Enregistrer et Annuler de la fenêtre ne concernent que les réglages du jeu.
+## Features
 
-- Les règles sont liées au nom du train et au nom de la gare : renommer l'un des deux les fait perdre, deux trains du
-  même nom les partagent, et deux arrêts à la même gare aussi.
-- Le wagon 1 est le plus proche de la locomotive de tête. Un train avec une locomotive à chaque bout peut accoster dans
-  l'autre sens : ses wagons sont alors numérotés à l'envers.
-- Le serveur calcule tout et l'envoie au joueur : l'interface est prévue pour le serveur dédié (mod installé des deux côtés).
+- **Route each car** to any freight platform of the station, to the one alongside (Auto), or to none.
+- **Queue cars on one platform.** The train leaves once every car has been served.
+- **Set it up in the game.** Everything is in the stop settings of the train's timetable.
+- **Hoses instead of cranes.** During a transfer, a connector reaches from the platform to the car: a wide bellows for solids, a pipe for fluids. This applies to every freight platform, with or without rules.
+- **Empty cars keep their container** instead of showing a bare frame.
+- **Solid / fluid check.** Platforms that do not match the cargo are greyed out.
+- **Rules are saved with your game.** Trains without rules dock as in the base game.
+- **English and French.**
 
-## Affichage des transferts
+## How to use it
 
-Visible par chaque joueur qui a le mod, pour tous les trains et tous les quais de fret, solides ou fluides, avec ou sans règle.
+1. Open a locomotive, then its timetable, then the settings of a stop.
+2. Under "Freight cars at this stop", pick a platform for each car. Clicks apply immediately.
 
-- La grue ne bouge plus. Un raccord sort du bac du quai en face du wagon et se pose sur son toit pendant le transfert,
-  même si le contenu part vers un autre quai : un tuyau pour les fluides, une large gaine en coude pour les matériaux.
-  Un wagon sans quai de fret en face est servi sans raccord.
-- Un wagon vide garde son conteneur ou sa citerne. Après un rechargement de la partie, un wagon vide peut reprendre
-  le conteneur solide.
-- Les transferts eux-mêmes ne changent pas : durées, quantités et ordre restent ceux du jeu.
+Car 1 is the closest to the lead locomotive. Platform 1 is the one next to the station.
 
-## Solide et fluide
+Chat commands do the same: `/wr set "<train>" "<station>" <car> <platform|auto|none>`, `/wr show`, `/wr clear`, `/wr list`.
 
-Un wagon plein ne peut aller que vers un quai du même type. L'interface grise les autres, et une règle devenue
-impossible est ignorée à l'accostage. Un wagon vide peut aller vers les deux.
+## Multiplayer
 
-## Ce que fait le prototype
+The server and every player need the same version of the mod.
 
-- Une table par couple (train, gare), réglée par l'interface ou par commande de chat, gardée sur le serveur et enregistrée avec la partie.
-- À l'accostage, si le train a une table pour cette gare, le mod remplace `DockVehiclesToPlatforms` :
-  - il parcourt les quais depuis la sortie de la gare (quai 1 = collé à la gare) ;
-  - il numérote les wagons de fret depuis la locomotive qui accoste (wagon 1 = le plus proche, les locomotives ne comptent pas) ;
-  - chaque wagon va au quai de sa règle, ou au quai d'en face s'il est en `auto`, ou nulle part s'il est en `aucun` ;
-  - chaque quai sert sa file wagon par wagon : quand un quai a fini, le mod lui donne le wagon suivant au lieu de prévenir la gare.
-- Sans table, le jeu garde son comportement normal.
+## Known limitations
 
-## Commande de chat
+- Rules are tied to the train name and the station name. Renaming either one loses them, and trains with the same name share them.
+- A train with a locomotive at each end can dock the other way round. Its cars are then numbered in reverse.
+- If you save while a platform is serving several cars, the cars still waiting are skipped after loading, until the next stop.
+- After loading a save, an empty fluid car may show the solid container.
+- The hose and the bellows have no sound yet.
 
-```
-/wr set "<train>" "<gare>" <wagon> <quai|auto|aucun>
-/wr show "<train>" "<gare>"
-/wr clear "<train>" "<gare>"
-/wr list
-```
+## Bugs and suggestions
 
-Les noms ne tiennent pas compte des majuscules. Mettez-les entre guillemets s'ils contiennent des espaces.
+Please open an issue on [GitHub](https://github.com/nayosis/WagonRouting/issues), with your `FactoryGame.log`.
 
-Exemple (train 1 à la gare B, wagons 1 et 2 sur le quai 2) :
+## Development
 
-```
-/wr set "Train 1" "Gare B" 1 2
-/wr set "Train 1" "Gare B" 2 2
-```
-
-## Installer l'environnement
-
-Suivre la [documentation SML](https://docs.ficsit.app/satisfactory-modding/latest/index.html) :
-Visual Studio 2022, l'éditeur Unreal Engine de la communauté, le Starter Project SML 3.12 et Satisfactory Mod Manager.
-
-1. Copier ce dossier dans `SatisfactoryModLoader/Mods/WagonRouting`.
-2. Regénérer les fichiers du projet Visual Studio, compiler `Development Editor`, ouvrir l'éditeur.
-3. Dans le navigateur de contenu, dossier `WagonRouting Content` : créer un Blueprint dont la classe parente est
-   `WRGameWorldModule`, le nommer `RootGameWorld_WagonRouting`, cocher **Root Module**, enregistrer.
-   C'est ce module qui enregistre le sous-système et la commande `/wr`.
-4. Alpakit : cocher WagonRouting, cibles Windows (et Windows Server ou Linux Server pour le serveur dédié), puis empaqueter.
-
-## Test n° 1 (le point qui décide du projet)
-
-Partie solo locale :
-
-1. Gare `B`, quai 1 vide (ou de fret en déchargement sans sortie), quai 2 de fret en **déchargement** relié à un conteneur.
-2. Train `T1` : 1 locomotive, 2 wagons pleins de minerai. Horaire : arrêt à `B`.
-3. `/wr set "T1" "B" 1 2` puis `/wr set "T1" "B" 2 aucun`.
-4. Attendu : le wagon 1 se vide dans le conteneur par le quai 2, le wagon 2 reste plein, le train repart.
-
-Test n° 2 : `/wr set "T1" "B" 2 2` : les deux wagons se vident l'un après l'autre par le quai 2 (environ 54 s d'arrêt).
-
-Test n° 3 : refaire les tests 1 et 2 sur le serveur dédié avec un joueur connecté.
-
-Test n° 4 (interface) : régler les mêmes règles depuis les réglages de l'arrêt, vérifier avec `/wr list`, rouvrir la
-fenêtre (les choix doivent être gardés), puis cliquer sur « Tout en auto » (`/wr list` doit être vide).
-
-Test n° 5 (sauvegarde) : régler des wagons, enregistrer la partie, revenir au menu, la recharger : les choix doivent être
-gardés dans l'interface et dans `/wr list`. Remettre « Tout en auto », enregistrer, recharger : `/wr list` doit être vide.
-
-Les journaux sont dans `FactoryGame.log` (catégorie `LogWagonRouting`) : ils listent les quais trouvés,
-la numérotation des wagons et le plan de chaque accostage.
-
-## Ce qui n'est pas encore fait
-
-- Reprise d'un accostage en cours : si la partie est enregistrée pendant qu'un quai sert plusieurs wagons, ceux qui
-  attendaient leur tour ne sont pas servis après le chargement ; ils le seront au passage suivant.
-- Son du tuyau et de la gaine : le transfert est silencieux.
-- Limite de temps par wagon (règle « charger complètement ») et délai de sécurité de l'accostage.
+Build and test notes (in French): [docs/DEVELOPPEMENT.md](docs/DEVELOPPEMENT.md).
