@@ -30,6 +30,8 @@ struct FWRBay
 	/** Point du bac d'où sortent les raccords, et direction vers la voie. */
 	FVector Anchor = FVector::ZeroVector;
 	FVector TowardsTrack = FVector::ForwardVector;
+	/** Bac pas encore mesurable : on ne le dit qu'une fois dans le journal. */
+	bool bReportedNoTank = false;
 
 	/** Transfert que ce quai est en train de faire, avec un wagon qui peut être en face d'un autre quai. */
 	TWeakObjectPtr<AFGRailroadVehicle> Vehicle;

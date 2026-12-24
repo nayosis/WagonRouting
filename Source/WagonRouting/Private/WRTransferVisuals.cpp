@@ -35,9 +35,6 @@ namespace
 	constexpr double ProfileTop = 1000.0;
 	/** Le trottoir est plus bas que ça, le bac plus haut. */
 	constexpr double TankMinHeight = 300.0;
-	/** Position estimée d'après les vidéos, si le relevé ne donne rien. */
-	constexpr double FallbackEdge = 900.0;
-	constexpr double FallbackTop = 650.0;
 
 	bool IsTransferring(ETrainPlatformDockingStatus Status)
 	{
@@ -327,16 +324,20 @@ void UWRTransferVisuals::CreateHose(FWRBay& Bay) const
 	}
 	if (!bFound)
 	{
-		EdgeY = FallbackEdge;
-		TopZ = FallbackTop;
+		// Aperçu du pistolet de construction, ou quai pas encore fini de poser : on réessaie au prochain passage.
+		if (!Bay.bReportedNoTank)
+		{
+			Bay.bReportedNoTank = true;
+			UE_LOG(LogWagonRouting, Log, TEXT("%s : bac pas encore mesurable, nouvel essai chaque seconde. Profil (distance:hauteur) %s"), *GetNameSafe(Platform), *Profile);
+		}
+		return;
 	}
 	Bay.Anchor = Base.TransformPosition(FVector(0.0, EdgeY + 50.0, TopZ));
 	Bay.TowardsTrack = Base.TransformVectorNoScale(FVector(0.0, -1.0, 0.0));
 
 	Bay.Hose = SpawnHose(Bay, Bay.bFluid);
-	UE_LOG(LogWagonRouting, Log, TEXT("%s sur %s : %s, bord à %.0f cm de la voie, dessus à %.0f cm. Profil (distance:hauteur) %s"),
-		Bay.bFluid ? TEXT("Tuyau posé") : TEXT("Gaine posée"), *GetNameSafe(Platform),
-		bFound ? TEXT("bac trouvé") : TEXT("bac introuvable, position estimée"), EdgeY, TopZ, *Profile);
+	UE_LOG(LogWagonRouting, Log, TEXT("%s sur %s : bord à %.0f cm de la voie, dessus à %.0f cm. Profil (distance:hauteur) %s"),
+		Bay.bFluid ? TEXT("Tuyau posé") : TEXT("Gaine posée"), *GetNameSafe(Platform), EdgeY, TopZ, *Profile);
 }
 
 AWRHose* UWRTransferVisuals::SpawnHose(const FWRBay& Bay, bool bFluid) const
