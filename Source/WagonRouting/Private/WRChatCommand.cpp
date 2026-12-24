@@ -2,13 +2,14 @@
 
 #include "Command/CommandSender.h"
 #include "WRRuleSubsystem.h"
+#include "WRText.h"
 
 AWRChatCommand::AWRChatCommand()
 {
 	CommandName = TEXT("wr");
 	MinNumberOfArguments = 1;
 	bOnlyUsableByPlayer = false;
-	Usage = FText::FromString(TEXT("/wr set \"<train>\" \"<gare>\" <wagon> <quai|auto|aucun> | /wr show \"<train>\" \"<gare>\" | /wr clear \"<train>\" \"<gare>\" | /wr list"));
+	Usage = FText::FromString(TEXT("/wr set \"<train>\" \"<station>\" <car> <platform|auto|none> | /wr show \"<train>\" \"<station>\" | /wr clear \"<train>\" \"<station>\" | /wr list"));
 }
 
 TArray<FString> AWRChatCommand::Tokenize(const TArray<FString>& Arguments)
@@ -52,7 +53,7 @@ EExecutionStatus AWRChatCommand::ExecuteCommand_Implementation(UCommandSender* S
 	AWRRuleSubsystem* Rules = AWRRuleSubsystem::Get(this);
 	if (!Rules)
 	{
-		Sender->SendChatMessage(TEXT("Wagon Routing : sous-système introuvable (le mod est-il chargé côté serveur ?)"), FLinearColor::Red);
+		Sender->SendChatMessage(WRText::Pick(TEXT("Wagon Routing: subsystem not found (is the mod loaded on the server?)"), TEXT("Wagon Routing : sous-système introuvable (le mod est-il chargé côté serveur ?)")), FLinearColor::Red);
 		return EExecutionStatus::UNCOMPLETED;
 	}
 
@@ -63,7 +64,7 @@ EExecutionStatus AWRChatCommand::ExecuteCommand_Implementation(UCommandSender* S
 	{
 		if (Rules->GetTables().Num() == 0)
 		{
-			Sender->SendChatMessage(TEXT("Aucune table de routage."));
+			Sender->SendChatMessage(WRText::Pick(TEXT("No routing table."), TEXT("Aucune table de routage.")));
 		}
 		for (const FWRRoutingTable& Table : Rules->GetTables())
 		{
@@ -77,11 +78,11 @@ EExecutionStatus AWRChatCommand::ExecuteCommand_Implementation(UCommandSender* S
 		if (Verb == TEXT("clear"))
 		{
 			const bool bRemoved = Rules->RemoveTable(Args[1], Args[2]);
-			Sender->SendChatMessage(bRemoved ? TEXT("Table supprimée : comportement normal du jeu.") : TEXT("Pas de table pour ce train et cette gare."));
+			Sender->SendChatMessage(bRemoved ? WRText::Pick(TEXT("Table removed: back to normal game behaviour."), TEXT("Table supprimée : comportement normal du jeu.")) : WRText::Pick(TEXT("No table for this train and station."), TEXT("Pas de table pour ce train et cette gare.")));
 			return EExecutionStatus::COMPLETED;
 		}
 		const FWRRoutingTable* Table = Rules->FindTable(Args[1], Args[2]);
-		Sender->SendChatMessage(Table ? Table->Describe() : FString(TEXT("Pas de table pour ce train et cette gare.")));
+		Sender->SendChatMessage(Table ? Table->Describe() : FString(WRText::Pick(TEXT("No table for this train and station."), TEXT("Pas de table pour ce train et cette gare."))));
 		return EExecutionStatus::COMPLETED;
 	}
 
@@ -90,7 +91,7 @@ EExecutionStatus AWRChatCommand::ExecuteCommand_Implementation(UCommandSender* S
 		const int32 Wagon = FCString::Atoi(*Args[3]);
 		if (Wagon < 1)
 		{
-			Sender->SendChatMessage(TEXT("Numéro de wagon invalide (1 = le plus proche de la locomotive)."), FLinearColor::Red);
+			Sender->SendChatMessage(WRText::Pick(TEXT("Invalid car number (1 = closest to the locomotive)."), TEXT("Numéro de wagon invalide (1 = le plus proche de la locomotive).")), FLinearColor::Red);
 			return EExecutionStatus::BAD_ARGUMENTS;
 		}
 
@@ -109,7 +110,7 @@ EExecutionStatus AWRChatCommand::ExecuteCommand_Implementation(UCommandSender* S
 			const int32 Platform = FCString::Atoi(*Target);
 			if (Platform < 1)
 			{
-				Sender->SendChatMessage(TEXT("Quai invalide : un numéro (1 = collé à la gare), auto ou aucun."), FLinearColor::Red);
+				Sender->SendChatMessage(WRText::Pick(TEXT("Invalid platform: a number (1 = next to the station), auto or none."), TEXT("Quai invalide : un numéro (1 = collé à la gare), auto ou aucun.")), FLinearColor::Red);
 				return EExecutionStatus::BAD_ARGUMENTS;
 			}
 			Table.SetRule(Wagon, Platform);

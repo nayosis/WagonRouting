@@ -1,5 +1,7 @@
 #include "WRTypes.h"
 
+#include "WRText.h"
+
 bool FWRRoutingTable::Matches(const FString& Train, const FString& Station) const
 {
 	return TrainName.Equals(Train, ESearchCase::IgnoreCase) && StationName.Equals(Station, ESearchCase::IgnoreCase);
@@ -41,16 +43,18 @@ void FWRRoutingTable::ClearRule(int32 Wagon)
 
 FString FWRRoutingTable::Describe() const
 {
+	const FString Header = FString::Printf(TEXT("%s @ %s%s"), *TrainName, *StationName, WRText::Colon());
 	if (Rules.Num() == 0)
 	{
-		return FString::Printf(TEXT("%s @ %s : tous les wagons en auto"), *TrainName, *StationName);
+		return Header + WRText::Pick(TEXT("all cars on auto"), TEXT("tous les wagons en auto"));
 	}
 	TArray<FString> Parts;
 	for (const FWRWagonRule& Rule : Rules)
 	{
-		Parts.Add(Rule.Platform > 0
-			? FString::Printf(TEXT("wagon %d -> quai %d"), Rule.Wagon, Rule.Platform)
-			: FString::Printf(TEXT("wagon %d -> aucun"), Rule.Wagon));
+		const FString Target = Rule.Platform > 0
+			? FString::Printf(TEXT("%s %d"), WRText::Pick(TEXT("platform"), TEXT("quai")), Rule.Platform)
+			: FString(WRText::Pick(TEXT("none"), TEXT("aucun")));
+		Parts.Add(FString::Printf(TEXT("%s %d -> %s"), WRText::Pick(TEXT("car"), TEXT("wagon")), Rule.Wagon, *Target));
 	}
-	return FString::Printf(TEXT("%s @ %s : %s (autres wagons en auto)"), *TrainName, *StationName, *FString::Join(Parts, TEXT(", ")));
+	return Header + FString::Join(Parts, TEXT(", ")) + WRText::Pick(TEXT(" (other cars on auto)"), TEXT(" (autres wagons en auto)"));
 }
