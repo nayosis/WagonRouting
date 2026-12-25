@@ -3,7 +3,7 @@
 Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
-**État : version 1.1.1.** La grue d'en face bouge en jeu (solo) ; celle du second wagon d'une file se coupait en 1.1.0, correction à essayer. Le routage, l'interface, la sauvegarde des règles et le contrôle
+**État : version 1.1.2.** La grue d'en face bouge en jeu (solo) ; celle du second wagon d'une file se coupait en 1.1.0 et 1.1.1, correction à essayer. Le routage, l'interface, la sauvegarde des règles et le contrôle
 solide / fluide sont testés en solo et sur serveur dédié (1.0.0).
 
 ## Interface

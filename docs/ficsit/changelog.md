@@ -1,4 +1,4 @@
-## 1.1.1
+## 1.1.2
 
 - The base game cranes are back, in place of the hoses. When a car uses another platform, the crane alongside the car moves.
 - Short pause between two cars served by the same platform, so each crane plays its full animation.
