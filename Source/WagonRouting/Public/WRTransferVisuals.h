@@ -5,10 +5,9 @@
 #include "WRTransferVisuals.generated.h"
 
 class AFGBuildableTrainPlatformCargo;
-class AFGFreightWagon;
 class AFGRailroadVehicle;
-class AWRHose;
-enum class ETrainPlatformDockingStatus : uint8;
+class UStaticMeshComponent;
+struct FAnimInstanceProxyTrainDocking;
 
 /** Ce que le mod sait d'un quai de fret, pour l'affichage seulement. */
 struct FWRBay
@@ -19,41 +18,35 @@ struct FWRBay
 	FVector Center = FVector::ZeroVector;
 	FVector Along = FVector::ForwardVector;
 
-	/** Type de fret du quai : fluide ou matériaux. */
-	bool bFluid = false;
-
-	/** Raccord du type du quai, toujours visible. */
-	TWeakObjectPtr<AWRHose> Hose;
-	/** Raccord de l'autre type, quand un wagon de matériaux s'arrête en face d'un quai fluide ou l'inverse. Montré seulement s'il sert. */
-	TWeakObjectPtr<AWRHose> OtherHose;
-
-	/** Point du bac d'où sortent les raccords, et direction vers la voie. */
-	FVector Anchor = FVector::ZeroVector;
-	FVector TowardsTrack = FVector::ForwardVector;
-	/** Bac pas encore mesurable : on ne le dit qu'une fois dans le journal. */
-	bool bReportedNoTank = false;
-
-	/** Transfert que ce quai est en train de faire, avec un wagon qui peut être en face d'un autre quai. */
+	/** Wagon que ce quai sert, et s'il est arrêté devant un autre quai (wagon dévié). */
 	TWeakObjectPtr<AFGRailroadVehicle> Vehicle;
-	ETrainPlatformDockingStatus Status{};
-	float Elapsed = 0.f;
+	bool bDiverted = false;
+	/** Wagon dévié : le quai du même type devant lequel il est arrêté, dont la grue bouge. Vide si aucun ne convient. */
+	TWeakObjectPtr<AFGBuildableTrainPlatformCargo> Crane;
 
-	/** Ce que le tuyau de ce quai doit faire à cette image, d'après le quai qui sert le wagon en face. */
-	bool bPlug = false;
-	bool bPlugOther = false;
-	bool bToWagon = false;
-	/** Wagon sur lequel le tuyau est branché. */
-	TWeakObjectPtr<AFGRailroadVehicle> Plugged;
+	/** Quai qui prête son transfert à la grue de celui-ci. */
+	TWeakObjectPtr<AFGBuildableTrainPlatformCargo> Source;
+	/** Copie du conteneur de la grue, montrée pendant un prêt : celui du jeu reste réservé aux transferts du quai lui-même. */
+	TWeakObjectPtr<UStaticMeshComponent> Container;
+
+	/** Le conteneur de la grue du jeu n'est pas dessiné, son quai servant un wagon dévié. */
+	bool bContainerMasked = false;
+	bool bContainerCastShadow = true;
+
+	/** Pour le journal : position au repos de l'attache de la grue, et chemin le plus long parcouru pendant le prêt. */
+	FVector HookRest = FVector::ZeroVector;
+	double HookTravel = 0.0;
+	bool bContainerShown = false;
 };
 
 /**
- * Remplace la grue des quais de fret par un tuyau (fluides) ou une gaine (matériaux), et garde un conteneur sur les wagons vides.
+ * Fait bouger la grue du quai devant lequel un wagon dévié est arrêté, au lieu de celle du quai qui le sert.
  *
  * Tout se déduit de ce que le jeu réplique déjà (véhicule accosté et état de chaque quai) : chaque joueur
- * l'affiche pour lui-même, et rien ne change dans les transferts. Sur un serveur dédié, seuls les conteneurs
- * sont tenus à jour, pour que leur collision soit la même que chez les joueurs.
+ * l'affiche pour lui-même, et rien ne change dans les transferts. N'existe pas sur un serveur dédié.
+ * Un wagon servi par le quai d'en face garde exactement l'affichage du jeu.
  *
- * Déclarée friend de AFGBuildableTrainPlatformCargo et AFGFreightWagon dans Config/AccessTransformers.ini.
+ * Déclarée friend de AFGBuildableTrainPlatform et AFGBuildableTrainPlatformCargo dans Config/AccessTransformers.ini.
  */
 UCLASS()
 class WAGONROUTING_API UWRTransferVisuals : public UTickableWorldSubsystem
@@ -72,26 +65,21 @@ protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
-	/** Quais et wagons construits ou détruits depuis la dernière fois. */
-	void Scan();
+	/** Quais construits ou détruits depuis la dernière fois. */
 	void ScanBays();
-	/** Cherche le bac du quai et y pose son raccord. */
-	void CreateHose(FWRBay& Bay) const;
-	AWRHose* SpawnHose(const FWRBay& Bay, bool bFluid) const;
-	/** Toit d'un conteneur : X le long de la voie, Y en travers. */
-	FVector2D FindRoofSize() const;
 
-	static void KeepContainer(AFGFreightWagon* Wagon);
-	static void HideCraneContainer(const AFGBuildableTrainPlatformCargo* Platform);
-	static float GetTransferTime(const AFGBuildableTrainPlatformCargo* Platform, ETrainPlatformDockingStatus Status);
+	/** Le wagon de ce quai est-il dévié, et quelle grue doit bouger ? */
+	void UpdateRoute(FWRBay& Bay);
+	/** Fait suivre à la grue de ce quai le transfert du quai Source, ou la rend au jeu. */
+	void UpdateCrane(FWRBay& Bay, AFGBuildableTrainPlatformCargo* Source);
+	void UpdateContainer(FWRBay& Bay, const AFGBuildableTrainPlatformCargo& Source);
+	static void MaskContainer(FWRBay& Bay, bool bMask);
 
-	/** @return true et le point du toit où brancher le tuyau. */
-	static bool FindRoof(const AFGRailroadVehicle* Vehicle, FVector& OutRoof);
+	/** Remplace le calcul de l'animation d'une grue par celui du transfert qu'elle doit montrer. */
+	static void PreUpdateBorrowed(TFunctionRef<void()> PreUpdate, FAnimInstanceProxyTrainDocking& Proxy,
+		AFGBuildableTrainPlatformCargo& Crane, const AFGBuildableTrainPlatformCargo& Source);
 
-	/** Le quai en face du véhicule, ou nullptr. */
-	FWRBay* FindBayFacing(const AFGRailroadVehicle* Vehicle);
-
-	bool IsNearCamera(const FVector& Location) const;
+	FWRBay* FindBay(const AFGBuildableTrainPlatformCargo* Platform);
 
 	TArray<FWRBay> Bays;
 	float TimeToScan = 0.f;

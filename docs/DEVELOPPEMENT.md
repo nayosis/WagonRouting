@@ -3,8 +3,8 @@
 Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
-**État : version 1.0.0 en préparation.** Le déchargement, l'interface et la sauvegarde des règles sont testés en solo et sur serveur dédié (0.3.0).
-La gaine, les conteneurs des wagons vides, le tuyau des fluides et le chargement sont testés en jeu (0.5), la gaine aussi sur le serveur dédié.
+**État : version 1.1.0, grues pas encore essayées en jeu.** Le routage, l'interface, la sauvegarde des règles et le contrôle
+solide / fluide sont testés en solo et sur serveur dédié (1.0.0).
 
 ## Interface
 
@@ -20,14 +20,16 @@ Enregistrer et Annuler de la fenêtre ne concernent que les réglages du jeu.
 
 ## Affichage des transferts
 
-Visible par chaque joueur qui a le mod, pour tous les trains et tous les quais de fret, solides ou fluides, avec ou sans règle.
+Visible par chaque joueur qui a le mod. Les transferts eux-mêmes ne changent pas : durées, quantités et ordre restent ceux du jeu.
 
-- La grue ne bouge plus. Un raccord sort du bac du quai en face du wagon et se pose sur son toit pendant le transfert,
-  même si le contenu part vers un autre quai : un tuyau pour les fluides, une large gaine en coude pour les matériaux.
-  Un wagon sans quai de fret en face est servi sans raccord.
-- Un wagon vide garde son conteneur ou sa citerne. Après un rechargement de la partie, un wagon vide peut reprendre
-  le conteneur solide.
-- Les transferts eux-mêmes ne changent pas : durées, quantités et ordre restent ceux du jeu.
+- Un wagon servi par le quai d'en face garde exactement l'affichage du jeu.
+- Un wagon dévié est servi par la grue du quai devant lequel il est arrêté. La grue du quai choisi ne bouge pas. Quand un
+  quai sert plusieurs wagons, leurs grues bougent donc l'une après l'autre.
+- Sans quai de fret du même type (solide ou fluide) en face du wagon, aucune grue ne bouge et le transfert se fait quand même.
+
+Avant chaque image, l'animation d'une grue recopie l'état de son quai (`FAnimInstanceProxyTrainDocking::PreUpdate`). Pour la
+grue d'en face, `WRTransferVisuals` y met l'état du quai qui transfère, le temps de cet appel. Tout vient de champs que le jeu
+réplique déjà : le serveur dédié n'a rien à faire. Le conteneur que la grue porte est une copie de celui du quai qui transfère.
 
 ## Solide et fluide
 
@@ -92,6 +94,10 @@ fenêtre (les choix doivent être gardés), puis cliquer sur « Tout en auto » 
 Test n° 5 (sauvegarde) : régler des wagons, enregistrer la partie, revenir au menu, la recharger : les choix doivent être
 gardés dans l'interface et dans `/wr list`. Remettre « Tout en auto », enregistrer, recharger : `/wr list` doit être vide.
 
+Test n° 6 (grues) : wagon 1 vers le quai 2 et wagon 2 vers le quai 2. La grue du quai 1 doit bouger pour le wagon 1, puis
+celle du quai 2 pour le wagon 2. Essayer aussi en chargement, puis sur le serveur dédié. Pour chaque wagon dévié, le journal dit
+« Grue de … prêtée à … », puis « rendue » avec le déplacement mesuré de son attache : 0 cm veut dire qu'elle n'a pas bougé.
+
 Les journaux sont dans `FactoryGame.log` (catégorie `LogWagonRouting`) : ils listent les quais trouvés,
 la numérotation des wagons et le plan de chaque accostage.
 
@@ -99,7 +105,6 @@ la numérotation des wagons et le plan de chaque accostage.
 
 - Reprise d'un accostage en cours : si la partie est enregistrée pendant qu'un quai sert plusieurs wagons, ceux qui
   attendaient leur tour ne sont pas servis après le chargement ; ils le seront au passage suivant.
-- Son du tuyau et de la gaine : le transfert est silencieux.
 - Limite de temps par wagon (règle « charger complètement ») et délai de sécurité de l'accostage.
 
 ## Langue
