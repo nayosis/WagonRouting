@@ -53,7 +53,7 @@ void UWRTransferVisuals::InstallHooks()
 			AFGBuildableTrainPlatformCargo* Platform = Instance ? Cast<AFGBuildableTrainPlatformCargo>(Instance->GetOwningActor()) : nullptr;
 			const UWorld* World = Platform ? Platform->GetWorld() : nullptr;
 			UWRTransferVisuals* Visuals = World ? World->GetSubsystem<UWRTransferVisuals>() : nullptr;
-			const FWRBay* Bay = Visuals ? Visuals->FindBay(Platform) : nullptr;
+			FWRBay* Bay = Visuals ? Visuals->FindBay(Platform) : nullptr;
 			if (!Bay)
 			{
 				return;
@@ -70,6 +70,14 @@ void UWRTransferVisuals::InstallHooks()
 				Proxy->ShouldEnterTransferState = false;
 				Proxy->IsFullLoad = false;
 				Proxy->IsFullUnload = false;
+			}
+			else if (Bay->bTraced)
+			{
+				Scope(Proxy, Instance, DeltaSeconds);
+			}
+			if (Bay->bTraced)
+			{
+				TraceCrane(*Bay, *Proxy);
 			}
 		});
 
@@ -118,6 +126,22 @@ void UWRTransferVisuals::PreUpdateBorrowed(TFunctionRef<void()> PreUpdate, FAnim
 		Proxy.HasPower = Source.HasPower();
 		Proxy.ShouldEnterOfflineState = !Source.HasPower();
 	}
+}
+
+void UWRTransferVisuals::TraceCrane(FWRBay& Bay, const FAnimInstanceProxyTrainDocking& Proxy)
+{
+	const AFGBuildableTrainPlatformCargo* Platform = Bay.Platform.Get();
+	const int32 State = int32(Proxy.DockingStatus) | Proxy.ShouldEnterTransferState << 8 | Proxy.IsFullLoad << 9 | Proxy.IsFullUnload << 10
+		| Proxy.HasPower << 11 | Proxy.ShouldEnterOfflineState << 12;
+	if (!Platform || State == Bay.TracedState)
+	{
+		return;
+	}
+	Bay.TracedState = State;
+	UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s : état %d, transfert %d, chargement complet %d, vidage complet %d, courant %d, hors ligne %d, décalage %s (quai : état %d, vidage complet %d)"),
+		*GetNameSafe(Platform), int32(Proxy.DockingStatus), int32(Proxy.ShouldEnterTransferState), int32(Proxy.IsFullLoad), int32(Proxy.IsFullUnload),
+		int32(Proxy.HasPower), int32(Proxy.ShouldEnterOfflineState), *Proxy.TranslationOffset.ToCompactString(),
+		int32(Platform->mPlatformDockingStatus), int32(Platform->mIsFullUnload));
 }
 
 bool UWRTransferVisuals::ShouldCreateSubsystem(UObject* Outer) const
@@ -233,6 +257,7 @@ void UWRTransferVisuals::UpdateRoute(FWRBay& Bay)
 	{
 		return;
 	}
+	Bay.bTraced = true;
 	const FWRBay* Facing = nullptr;
 	double BestAlong = FacingAlong;
 	for (const FWRBay& Other : Bays)
@@ -275,6 +300,7 @@ void UWRTransferVisuals::UpdateCrane(FWRBay& Bay, AFGBuildableTrainPlatformCargo
 		Bay.bContainerShown = false;
 		if (Source)
 		{
+			Bay.bTraced = true;
 			UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s prêtée à %s : animation %s, conteneur %s attaché à %s (%s)"),
 				*GetNameSafe(Platform), *GetNameSafe(Source), Crane && Crane->IsComponentTickEnabled() ? TEXT("active") : TEXT("arrêtée"),
 				*GetNameSafe(Container), *GetNameSafe(Hook), Container ? *Container->GetAttachSocketName().ToString() : TEXT("-"));

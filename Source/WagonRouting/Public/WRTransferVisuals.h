@@ -37,6 +37,9 @@ struct FWRBay
 	FVector HookRest = FVector::ZeroVector;
 	double HookTravel = 0.0;
 	bool bContainerShown = false;
+	/** Ce quai a servi un wagon dévié ou prêté sa grue : les changements d'état de sa grue sont écrits dans le journal. */
+	bool bTraced = false;
+	int32 TracedState = -1;
 };
 
 /**
@@ -78,6 +81,9 @@ private:
 	/** Remplace le calcul de l'animation d'une grue par celui du transfert qu'elle doit montrer. */
 	static void PreUpdateBorrowed(TFunctionRef<void()> PreUpdate, FAnimInstanceProxyTrainDocking& Proxy,
 		AFGBuildableTrainPlatformCargo& Crane, const AFGBuildableTrainPlatformCargo& Source);
+
+	/** Écrit dans le journal ce que l'animation de la grue reçoit, à chaque changement. */
+	static void TraceCrane(FWRBay& Bay, const FAnimInstanceProxyTrainDocking& Proxy);
 
 	FWRBay* FindBay(const AFGBuildableTrainPlatformCargo* Platform);
 
