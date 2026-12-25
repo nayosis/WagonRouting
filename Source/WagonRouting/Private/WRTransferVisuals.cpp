@@ -2,9 +2,6 @@
 
 #include "WagonRoutingModule.h"
 
-#include "Animation/AnimClassInterface.h"
-#include "Animation/AnimInstance.h"
-#include "Animation/AnimStateMachineTypes.h"
 #include "Buildables/Animation/FGAnimInstanceTrainDocking.h"
 #include "Buildables/FGBuildableTrainPlatform.h"
 #include "Buildables/FGBuildableTrainPlatformCargo.h"
@@ -29,9 +26,6 @@ namespace
 	constexpr double FacingAlong = 850.0;
 	constexpr double FacingAside = 300.0;
 	constexpr double FacingHeight = 600.0;
-
-	/** Les pièces de la grue sont relevées après ce temps de transfert, une fois qu'elle est en mouvement. */
-	constexpr float PartsDelay = 1.f;
 
 	bool IsTransferring(ETrainPlatformDockingStatus Status)
 	{
@@ -59,7 +53,7 @@ void UWRTransferVisuals::InstallHooks()
 			AFGBuildableTrainPlatformCargo* Platform = Instance ? Cast<AFGBuildableTrainPlatformCargo>(Instance->GetOwningActor()) : nullptr;
 			const UWorld* World = Platform ? Platform->GetWorld() : nullptr;
 			UWRTransferVisuals* Visuals = World ? World->GetSubsystem<UWRTransferVisuals>() : nullptr;
-			FWRBay* Bay = Visuals ? Visuals->FindBay(Platform) : nullptr;
+			const FWRBay* Bay = Visuals ? Visuals->FindBay(Platform) : nullptr;
 			if (!Bay)
 			{
 				return;
@@ -78,14 +72,6 @@ void UWRTransferVisuals::InstallHooks()
 				Proxy->IsFullUnload = false;
 				// Valeur du jeu pour un quai qui a du courant et rien à faire.
 				Proxy->ShouldEnterOfflineState = true;
-			}
-			else if (Bay->bTraced)
-			{
-				Scope(Proxy, Instance, DeltaSeconds);
-			}
-			if (Bay->bTraced)
-			{
-				TraceCrane(*Bay, *Proxy);
 			}
 		});
 
@@ -136,116 +122,40 @@ void UWRTransferVisuals::PreUpdateBorrowed(TFunctionRef<void()> PreUpdate, FAnim
 	}
 }
 
-void UWRTransferVisuals::KeepWorking(FWRBay& Bay, float DeltaTime)
+void UWRTransferVisuals::KeepWorking(FWRBay& Bay)
 {
 	const AFGBuildableTrainPlatformCargo* Platform = Bay.Platform.Get();
 	USkeletalMeshComponent* Crane = Platform ? Platform->mMagicBoxSkelMeshComponent.Get() : nullptr;
 	const AFGBuildableTrainPlatformCargo* Worker = Bay.Source.IsValid() ? Bay.Source.Get() : Bay.bDiverted ? nullptr : Platform;
-	if (!Bay.bTraced || !Crane || !Worker || !Worker->GetDockedActor() || !IsTransferring(Worker->GetDockingStatus()))
+	// Sans courant, le jeu arrête la grue exprès.
+	if (!Bay.bWatched || !Crane || !Worker || !Worker->GetDockedActor() || !IsTransferring(Worker->GetDockingStatus()) || !Worker->HasPower())
 	{
-		Bay.WorkTime = 0.f;
-		Bay.WorkSecond = -1;
-		Bay.Parts.Reset();
 		return;
 	}
-	if (!Worker->HasPower())
+	if (!Bay.StillModel.IsValid())
 	{
-		return; // Le jeu arrête la grue exprès.
-	}
-	Bay.WorkTime += DeltaTime;
-
-	if (Bay.Parts.Num() == 0 && Bay.WorkTime >= PartsDelay)
-	{
-		TInlineComponentArray<UPrimitiveComponent*> Components(Platform);
-		for (UPrimitiveComponent* Component : Components)
+		TInlineComponentArray<UStaticMeshComponent*> Components(Platform);
+		for (UStaticMeshComponent* Component : Components)
 		{
-			if (Component == Platform->mCargoMeshComponent || Component == Bay.Container.Get())
+			if (Component->GetName().Contains(TEXT("SkeletalMeshProxy")))
 			{
-				continue; // Le conteneur apparaît et disparaît normalement pendant le transfert.
+				Bay.StillModel = Component;
+				break;
 			}
-			FWRPart& Part = Bay.Parts.AddDefaulted_GetRef();
-			Part.Component = Component;
-			Part.bVisible = Component->IsVisible();
-			Part.bHidden = Component->bHiddenInGame;
-			Part.bTicking = Component->IsComponentTickEnabled();
 		}
 	}
-	for (FWRPart& Part : Bay.Parts)
-	{
-		UPrimitiveComponent* Component = Part.Component.Get();
-		if (!Component || (Component->IsVisible() == Part.bVisible && Component->bHiddenInGame == Part.bHidden && Component->IsComponentTickEnabled() == Part.bTicking))
-		{
-			continue;
-		}
-		// Seules la grue et sa doublure fixe sont remises en place ; le reste est seulement noté.
-		const bool bRestore = Component == Crane || Component->GetName().Contains(TEXT("SkeletalMeshProxy"));
-		UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s à %.2f s : %s changé par le jeu (visible %d -> %d, caché %d -> %d, animé %d -> %d)%s"),
-			*GetNameSafe(Platform), Bay.WorkTime, *Component->GetName(), Part.bVisible, Component->IsVisible(), Part.bHidden, int32(Component->bHiddenInGame),
-			Part.bTicking, Component->IsComponentTickEnabled(), bRestore ? TEXT(", remis en place") : TEXT(""));
-		if (bRestore)
-		{
-			Component->SetVisibility(Part.bVisible);
-			Component->SetHiddenInGame(Part.bHidden);
-			Component->SetComponentTickEnabled(Part.bTicking);
-		}
-		else
-		{
-			Part.bVisible = Component->IsVisible();
-			Part.bHidden = Component->bHiddenInGame;
-			Part.bTicking = Component->IsComponentTickEnabled();
-		}
-	}
-
-	// Journal : un relevé par seconde, et un à chaque changement d'animation.
-	const FString State = DescribeAnimation(*Crane);
-	const int32 Second = FMath::FloorToInt32(Bay.WorkTime);
-	if (Second == Bay.WorkSecond && State == Bay.AnimationState && Bay.Animation.Get() == Crane->GetAnimInstance())
+	UStaticMeshComponent* Still = Bay.StillModel.Get();
+	if (Crane->IsVisible() && Crane->IsComponentTickEnabled() && !(Still && Still->IsVisible()))
 	{
 		return;
 	}
-	const bool bReplaced = Bay.WorkSecond >= 0 && Bay.Animation.Get() != Crane->GetAnimInstance();
-	Bay.WorkSecond = Second;
-	Bay.AnimationState = State;
-	Bay.Animation = Crane->GetAnimInstance();
-	const UStaticMeshComponent* Container = Platform->mCargoMeshComponent;
-	const FVector Hook = Container ? Platform->GetActorTransform().InverseTransformPosition(Crane->GetSocketLocation(Container->GetAttachSocketName())) : FVector::ZeroVector;
-	UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s à %.2f s : attache %s, %s%s, pause %d, squelette figé %d, conteneur %d, dessinée il y a %.2f s"),
-		*GetNameSafe(Platform), Bay.WorkTime, *Hook.ToCompactString(), *State, bReplaced ? TEXT(" (animation remplacée)") : TEXT(""),
-		int32(Crane->bPauseAnims), int32(Crane->bNoSkeletonUpdate), Container ? int32(IsShown(*Container)) : -1,
-		Platform->GetWorld()->GetTimeSeconds() - Crane->GetLastRenderTime());
-}
-
-FString UWRTransferVisuals::DescribeAnimation(const USkeletalMeshComponent& Crane)
-{
-	const UAnimInstance* Instance = Crane.GetAnimInstance();
-	const IAnimClassInterface* Class = Instance ? IAnimClassInterface::GetFromClass(Instance->GetClass()) : nullptr;
-	FString Result = Class ? FString() : TEXT("sans machine à états");
-	if (Class)
+	Crane->SetVisibility(true);
+	Crane->SetComponentTickEnabled(true);
+	if (Still)
 	{
-		for (const FBakedAnimationStateMachine& Machine : Class->GetBakedStateMachines())
-		{
-			const int32 Index = Instance->GetStateMachineIndex(Machine.MachineName);
-			Result += FString::Printf(TEXT("[%s : %s]"), *Machine.MachineName.ToString(),
-				Index != INDEX_NONE ? *const_cast<UAnimInstance*>(Instance)->GetCurrentStateName(Index).ToString() : TEXT("?"));
-		}
+		Still->SetVisibility(false);
 	}
-	return Result;
-}
-
-void UWRTransferVisuals::TraceCrane(FWRBay& Bay, const FAnimInstanceProxyTrainDocking& Proxy)
-{
-	const AFGBuildableTrainPlatformCargo* Platform = Bay.Platform.Get();
-	const int32 State = int32(Proxy.DockingStatus) | Proxy.ShouldEnterTransferState << 8 | Proxy.IsFullLoad << 9 | Proxy.IsFullUnload << 10
-		| Proxy.HasPower << 11 | Proxy.ShouldEnterOfflineState << 12;
-	if (!Platform || State == Bay.TracedState)
-	{
-		return;
-	}
-	Bay.TracedState = State;
-	UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s : état %d, transfert %d, chargement complet %d, vidage complet %d, courant %d, hors ligne %d, décalage %s (quai : état %d, vidage complet %d)"),
-		*GetNameSafe(Platform), int32(Proxy.DockingStatus), int32(Proxy.ShouldEnterTransferState), int32(Proxy.IsFullLoad), int32(Proxy.IsFullUnload),
-		int32(Proxy.HasPower), int32(Proxy.ShouldEnterOfflineState), *Proxy.TranslationOffset.ToCompactString(),
-		int32(Platform->mPlatformDockingStatus), int32(Platform->mIsFullUnload));
+	UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s : modèle fixe retiré, animation remise en marche"), *GetNameSafe(Platform));
 }
 
 bool UWRTransferVisuals::ShouldCreateSubsystem(UObject* Outer) const
@@ -291,7 +201,7 @@ void UWRTransferVisuals::Tick(float DeltaTime)
 	for (FWRBay& Bay : Bays)
 	{
 		UpdateCrane(Bay, Sources.FindRef(Bay.Platform.Get()));
-		KeepWorking(Bay, DeltaTime);
+		KeepWorking(Bay);
 	}
 }
 
@@ -362,7 +272,7 @@ void UWRTransferVisuals::UpdateRoute(FWRBay& Bay)
 	{
 		return;
 	}
-	Bay.bTraced = true;
+	Bay.bWatched = true;
 	const FWRBay* Facing = nullptr;
 	double BestAlong = FacingAlong;
 	for (const FWRBay& Other : Bays)
@@ -387,7 +297,6 @@ void UWRTransferVisuals::UpdateRoute(FWRBay& Bay)
 void UWRTransferVisuals::UpdateCrane(FWRBay& Bay, AFGBuildableTrainPlatformCargo* Source)
 {
 	AFGBuildableTrainPlatformCargo* Platform = Bay.Platform.Get();
-	USkeletalMeshComponent* Crane = Platform ? Platform->mMagicBoxSkelMeshComponent.Get() : nullptr;
 	const UStaticMeshComponent* Container = Platform ? Platform->mCargoMeshComponent.Get() : nullptr;
 	const USceneComponent* Hook = Container ? Container->GetAttachParent() : nullptr;
 	const FVector HookLocation = Hook ? Hook->GetSocketLocation(Container->GetAttachSocketName()) : FVector::ZeroVector;
@@ -405,23 +314,12 @@ void UWRTransferVisuals::UpdateCrane(FWRBay& Bay, AFGBuildableTrainPlatformCargo
 		Bay.bContainerShown = false;
 		if (Source)
 		{
-			Bay.bTraced = true;
-			UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s prêtée à %s : animation %s, conteneur %s attaché à %s (%s)"),
-				*GetNameSafe(Platform), *GetNameSafe(Source), Crane && Crane->IsComponentTickEnabled() ? TEXT("active") : TEXT("arrêtée"),
-				*GetNameSafe(Container), *GetNameSafe(Hook), Container ? *Container->GetAttachSocketName().ToString() : TEXT("-"));
+			Bay.bWatched = true;
+			UE_LOG(LogWagonRouting, Log, TEXT("Grue de %s prêtée à %s"), *GetNameSafe(Platform), *GetNameSafe(Source));
 		}
-		else
+		else if (UStaticMeshComponent* Copy = Bay.Container.Get())
 		{
-			if (Crane)
-			{
-				Crane->SetComponentTickEnabled(true);
-				Crane->bPauseAnims = false;
-				Crane->bNoSkeletonUpdate = false;
-			}
-			if (UStaticMeshComponent* Copy = Bay.Container.Get())
-			{
-				Copy->SetVisibility(false);
-			}
+			Copy->SetVisibility(false);
 		}
 	}
 	if (!Source)
@@ -429,17 +327,6 @@ void UWRTransferVisuals::UpdateCrane(FWRBay& Bay, AFGBuildableTrainPlatformCargo
 		return;
 	}
 
-	// Le jeu peut arrêter l'animation d'une grue sans transfert ou sans courant : celle-ci suit la grue du quai qui transfère.
-	const USkeletalMeshComponent* SourceCrane = Source->mMagicBoxSkelMeshComponent;
-	if (Crane && SourceCrane)
-	{
-		if (Crane->IsComponentTickEnabled() != SourceCrane->IsComponentTickEnabled())
-		{
-			Crane->SetComponentTickEnabled(SourceCrane->IsComponentTickEnabled());
-		}
-		Crane->bPauseAnims = SourceCrane->bPauseAnims;
-		Crane->bNoSkeletonUpdate = SourceCrane->bNoSkeletonUpdate;
-	}
 	Bay.HookTravel = FMath::Max(Bay.HookTravel, FVector::Dist(HookLocation, Bay.HookRest));
 	UpdateContainer(Bay, *Source);
 }

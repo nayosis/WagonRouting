@@ -3,8 +3,8 @@
 Mod Satisfactory (SML 3.12.1, C++) qui envoie chaque wagon de fret au quai de son choix, par train et par gare,
 y compris plusieurs wagons à la suite sur le même quai. Compatible serveur dédié : toute la logique tourne côté serveur.
 
-**État : version 1.1.2.** La grue d'en face bouge en jeu (solo) ; celle du second wagon d'une file se coupait en 1.1.0 et 1.1.1, correction à essayer. Le routage, l'interface, la sauvegarde des règles et le contrôle
-solide / fluide sont testés en solo et sur serveur dédié (1.0.0).
+**État : version 1.1.3.** Grues essayées en solo, en déchargement (1.1.2) ; restent le chargement, le serveur dédié et une grue
+prêtée après avoir servi son propre quai. Le reste est testé en solo et sur serveur dédié (1.0.0).
 
 ## Interface
 
@@ -30,6 +30,9 @@ Visible par chaque joueur qui a le mod. Les transferts eux-mêmes ne changent pa
 Avant chaque image, l'animation d'une grue recopie l'état de son quai (`FAnimInstanceProxyTrainDocking::PreUpdate`). Pour la
 grue d'en face, `WRTransferVisuals` y met l'état du quai qui transfère, le temps de cet appel. Tout vient de champs que le jeu
 réplique déjà : le serveur dédié n'a rien à faire. Le conteneur que la grue porte est une copie de celui du quai qui transfère.
+
+Cinq secondes après un transfert, le jeu remplace la grue par un modèle fixe (`SkeletalMeshProxy`). Le mod la remet en place
+tant qu'elle travaille : pour le wagon suivant du même quai, ou quand elle est prêtée.
 
 ## Solide et fluide
 

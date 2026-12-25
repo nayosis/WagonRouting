@@ -6,19 +6,8 @@
 
 class AFGBuildableTrainPlatformCargo;
 class AFGRailroadVehicle;
-class UPrimitiveComponent;
-class USkeletalMeshComponent;
 class UStaticMeshComponent;
 struct FAnimInstanceProxyTrainDocking;
-
-/** État d'affichage d'une pièce du quai, relevé pendant que la grue travaille. */
-struct FWRPart
-{
-	TWeakObjectPtr<UPrimitiveComponent> Component;
-	bool bVisible = true;
-	bool bHidden = false;
-	bool bTicking = false;
-};
 
 /** Ce que le mod sait d'un quai de fret, pour l'affichage seulement. */
 struct FWRBay
@@ -48,16 +37,10 @@ struct FWRBay
 	FVector HookRest = FVector::ZeroVector;
 	double HookTravel = 0.0;
 	bool bContainerShown = false;
-	/** Ce quai a servi un wagon dévié ou prêté sa grue : les changements d'état de sa grue sont écrits dans le journal. */
-	bool bTraced = false;
-	int32 TracedState = -1;
-
-	/** Transfert que la grue de ce quai montre : durée écoulée, pièces relevées à son début, animation suivie. */
-	float WorkTime = 0.f;
-	int32 WorkSecond = -1;
-	TArray<FWRPart> Parts;
-	TWeakObjectPtr<UObject> Animation;
-	FString AnimationState;
+	/** Ce quai a servi un wagon dévié ou prêté sa grue : le mod veille à ce qu'elle reste animée. */
+	bool bWatched = false;
+	/** Modèle fixe que le jeu montre à la place de la grue au repos. */
+	TWeakObjectPtr<UStaticMeshComponent> StillModel;
 };
 
 /**
@@ -100,12 +83,11 @@ private:
 	static void PreUpdateBorrowed(TFunctionRef<void()> PreUpdate, FAnimInstanceProxyTrainDocking& Proxy,
 		AFGBuildableTrainPlatformCargo& Crane, const AFGBuildableTrainPlatformCargo& Source);
 
-	/** Tant que la grue travaille, remet les pièces que le jeu arrête ou cache, et suit l'animation dans le journal. */
-	static void KeepWorking(FWRBay& Bay, float DeltaTime);
-	/** États en cours de l'animation, pour le journal. */
-	static FString DescribeAnimation(const USkeletalMeshComponent& Crane);
-	/** Écrit dans le journal ce que l'animation de la grue reçoit, à chaque changement. */
-	static void TraceCrane(FWRBay& Bay, const FAnimInstanceProxyTrainDocking& Proxy);
+	/**
+	 * Tant que la grue travaille, la montre et l'anime. Cinq secondes après un transfert, le jeu la remplace par un modèle
+	 * fixe : sans ça, elle disparaîtrait en plein travail pour le wagon suivant, ou ne bougerait pas une fois prêtée.
+	 */
+	static void KeepWorking(FWRBay& Bay);
 
 	FWRBay* FindBay(const AFGBuildableTrainPlatformCargo* Platform);
 
