@@ -351,7 +351,7 @@ void FWRDockingHook::DockNext(TWeakObjectPtr<AFGBuildableRailroadStation> WeakSt
 	AWRRuleSubsystem* Rules = AWRRuleSubsystem::Get(Station);
 	const FWRDockingPlan* Plan = Rules ? Rules->ActivePlans.Find(Station) : nullptr;
 	const AFGLocomotive* Locomotive = Plan ? Plan->Locomotive.Get() : nullptr;
-	const AFGTrain* Train = Locomotive ? Locomotive->GetTrain() : nullptr;
+	AFGTrain* Train = Locomotive ? Locomotive->GetTrain() : nullptr;
 	if (!Next || !Train || Train->IsDockingCancelRequested())
 	{
 		// Wagon disparu ou arrêt annulé pendant l'attente : on rend la main à la gare pour ne pas bloquer le train.
