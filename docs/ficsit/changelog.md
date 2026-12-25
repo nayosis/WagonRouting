@@ -1,3 +1,9 @@
+## 1.1.3
+
+- The base game cranes are back, in place of the hoses. When a car uses another platform, the crane alongside the car moves.
+- Short pause between two cars served by the same platform, so each crane plays its full animation.
+- Empty cars no longer show a container, as in the base game.
+
 ## 1.0.0
 
 First public release.

@@ -11,8 +11,7 @@ Several cars can share one platform: they are served one after the other. No mor
 - **Route each car** to any freight platform of the station, to the one alongside (Auto), or to none.
 - **Queue cars on one platform.** The train leaves once every car has been served.
 - **Set it up in the game.** Everything is in the stop settings of the train's timetable.
-- **Hoses instead of cranes.** During a transfer, a connector reaches from the platform to the car: a wide bellows for solids, a pipe for fluids. This applies to every freight platform, with or without rules.
-- **Empty cars keep their container** instead of showing a bare frame.
+- **The right crane moves.** When a car uses another platform, the crane alongside the car does the work, not the one of the chosen platform. Trains without rules look exactly like the base game.
 - **Solid / fluid check.** Platforms that do not match the cargo are greyed out.
 - **Rules are saved with your game.** Trains without rules dock as in the base game.
 - **English and French.**
@@ -35,8 +34,7 @@ The server and every player need the same version of the mod.
 - Rules are tied to the train name and the station name. Renaming either one loses them, and trains with the same name share them.
 - A train with a locomotive at each end can dock the other way round. Its cars are then numbered in reverse.
 - If you save while a platform is serving several cars, the cars still waiting are skipped after loading, until the next stop.
-- After loading a save, an empty fluid car may show the solid container.
-- The hose and the bellows have no sound yet.
+- If the car has no matching freight platform alongside (none, or solid instead of fluid), the transfer still happens but no crane moves.
 
 ## Bugs and suggestions
 

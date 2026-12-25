@@ -15,6 +15,15 @@
 #include "Patching/NativeHookManager.h"
 #include "TimerManager.h"
 
+namespace
+{
+	/** Pause entre deux wagons servis par le même quai, en secondes : l'état « au repos » a le temps d'arriver chez les joueurs. */
+	constexpr float NextWagonDelay = 1.5f;
+	constexpr float NextWagonRetry = 0.25f;
+	/** Au-delà, on accoste quand même plutôt que de bloquer le train. */
+	constexpr float NextWagonMaxWait = 5.f;
+}
+
 void FWRDockingHook::Install()
 {
 	SUBSCRIBE_METHOD(AFGBuildableRailroadStation::DockVehiclesToPlatforms,
@@ -308,24 +317,59 @@ bool FWRDockingHook::HandlePlatformComplete(AFGBuildableRailroadStation* Station
 
 	UE_LOG(LogWagonRouting, Log, TEXT("Quai %s : wagon suivant %s"), *GetNameSafe(Platform), *GetNameSafe(Next));
 
-	// On ré-accoste au tick suivant, hors de la pile d'appel du quai qui vient de finir.
-	TWeakObjectPtr<AFGBuildableRailroadStation> WeakStation = Station;
-	TWeakObjectPtr<AFGBuildableTrainPlatform> WeakPlatform = Platform;
-	TWeakObjectPtr<AFGRailroadVehicle> WeakNext = Next;
-	Station->GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateLambda([WeakStation, WeakPlatform, WeakNext]()
-	{
-		AFGBuildableRailroadStation* S = WeakStation.Get();
-		AFGBuildableTrainPlatform* P = WeakPlatform.Get();
-		AFGRailroadVehicle* V = WeakNext.Get();
-		if (S && P && V)
-		{
-			P->NotifyTrainDocked(V, S);
-		}
-		else if (S && P)
-		{
-			// Le wagon a disparu : on rend la main à la gare pour ne pas bloquer le train.
-			S->NotifyPlatformDockingComplete(P);
-		}
-	}));
+	// Pas tout de suite : le jeu finit de ranger le transfert précédent après avoir prévenu la gare.
+	ScheduleNext(Station, Platform, Next, 0.f);
 	return true;
+}
+
+void FWRDockingHook::ScheduleNext(TWeakObjectPtr<AFGBuildableRailroadStation> Station, TWeakObjectPtr<AFGBuildableTrainPlatform> Platform,
+	TWeakObjectPtr<AFGRailroadVehicle> Next, float Waited)
+{
+	if (!Station.IsValid())
+	{
+		return;
+	}
+	const float Delay = Waited > 0.f ? NextWagonRetry : NextWagonDelay;
+	FTimerHandle Handle;
+	Station->GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([Station, Platform, Next, Waited, Delay]()
+	{
+		DockNext(Station, Platform, Next, Waited + Delay);
+	}), Delay, false);
+}
+
+void FWRDockingHook::DockNext(TWeakObjectPtr<AFGBuildableRailroadStation> WeakStation, TWeakObjectPtr<AFGBuildableTrainPlatform> WeakPlatform,
+	TWeakObjectPtr<AFGRailroadVehicle> WeakNext, float Waited)
+{
+	AFGBuildableRailroadStation* Station = WeakStation.Get();
+	AFGBuildableTrainPlatform* Platform = WeakPlatform.Get();
+	AFGRailroadVehicle* Next = WeakNext.Get();
+	if (!Station || !Platform)
+	{
+		return;
+	}
+
+	AWRRuleSubsystem* Rules = AWRRuleSubsystem::Get(Station);
+	const FWRDockingPlan* Plan = Rules ? Rules->ActivePlans.Find(Station) : nullptr;
+	const AFGLocomotive* Locomotive = Plan ? Plan->Locomotive.Get() : nullptr;
+	AFGTrain* Train = Locomotive ? Locomotive->GetTrain() : nullptr;
+	if (!Next || !Train || Train->IsDockingCancelRequested())
+	{
+		// Wagon disparu ou arrêt annulé pendant l'attente : on rend la main à la gare pour ne pas bloquer le train.
+		if (Station->mDockedPlatformList.Contains(Platform))
+		{
+			Station->NotifyPlatformDockingComplete(Platform);
+		}
+		return;
+	}
+
+	const AFGBuildableTrainPlatformCargo* Cargo = Cast<AFGBuildableTrainPlatformCargo>(Platform);
+	if (Cargo && Cargo->mShouldExecuteLoadOrUnload && Waited < NextWagonMaxWait)
+	{
+		ScheduleNext(WeakStation, WeakPlatform, WeakNext, Waited);
+		return;
+	}
+	UE_LOG(LogWagonRouting, Log, TEXT("Quai %s : accostage de %s après %.1f s (transfert en attente %d, en cours %d, vidage complet %d)"),
+		*GetNameSafe(Platform), *GetNameSafe(Next), Waited, Cargo ? int32(Cargo->mShouldExecuteLoadOrUnload) : -1,
+		Cargo ? int32(Cargo->mIsLoadUnloading) : -1, Cargo ? int32(Cargo->mIsFullUnload) : -1);
+	Platform->NotifyTrainDocked(Next, Station);
 }

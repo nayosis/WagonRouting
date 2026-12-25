@@ -50,4 +50,10 @@ private:
 
 	/** @return true si le quai a encore un wagon à servir : on l'accoste et la gare n'est pas prévenue. */
 	static bool HandlePlatformComplete(AFGBuildableRailroadStation* Station, AFGBuildableTrainPlatform* Platform);
+
+	/** Accoste le wagon suivant après une courte pause, une fois le transfert précédent rangé par le jeu. */
+	static void ScheduleNext(TWeakObjectPtr<AFGBuildableRailroadStation> Station, TWeakObjectPtr<AFGBuildableTrainPlatform> Platform,
+		TWeakObjectPtr<AFGRailroadVehicle> Next, float Waited);
+	static void DockNext(TWeakObjectPtr<AFGBuildableRailroadStation> WeakStation, TWeakObjectPtr<AFGBuildableTrainPlatform> WeakPlatform,
+		TWeakObjectPtr<AFGRailroadVehicle> WeakNext, float Waited);
 };
